@@ -14,7 +14,7 @@ Instructions for a coding agent working on this repository. If you are making a 
 2. Docs move with the change, in the same commit: the doc in `docs/` that owns the behaviour, the README if its claims change, `SKILL.md` if the agent uses it, and `CHANGELOG.md`. Grep for the old claim before committing.
 3. Numbers carry their measurement: what was rendered, at what size, on what machine.
 4. Say what was not tested in the pull request. [ROADMAP.md](ROADMAP.md) shows what comes next and what each release shipped; a change that builds an item from its queue moves it into the release that ships it. The README states plainly where motlab is tested and does not talk the project down ("young", "only tested on").
-5. Do not break the page contract or `project.json` for existing projects without saying so in the changelog.
+5. Do not break anything [docs/stability.md](docs/stability.md) lists as stable. Deprecate it instead: it keeps working with a warning until 2.0, under *Deprecated* in the changelog. An experimental part may change, with a changelog entry that says what changed.
 6. Do not commit generated output (`out/`, renders, `selection.json`, `selection/`) or files from a user's project.
 7. The viewer follows [DESIGN.md](DESIGN.md). Its UI text is in Indonesian and English: a new string goes into `TEXT` in `src/editor.html` in both.
 

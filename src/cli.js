@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { basename } from 'node:path';
+import { cpSync, existsSync, readdirSync } from 'node:fs';
+import { basename, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { depthMaps } from './depth.js';
@@ -17,6 +18,7 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
 
   motlab render <project> [out.mp4] [--scale 2] [--only 3] [--parallel 3] [--qp 22] [--codec hevc]
                                                      all scenes and audio in project.json, as one MP4
+  motlab new    <folder>                             a new project in <folder>, a copy of the sample project to start from
   motlab start                                       the viewer in the background at http://127.0.0.1:4173, for every
                                                      project; the menu lists the projects in this folder.
                                                      --domain viewer.example.com serves it behind a reverse proxy,
@@ -78,8 +80,8 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
   --root      folder to serve (default: the nearest folder above the page with a project.json, else the page's folder)
   --chrome    path to Chrome (default: autodetect, or the CHROME environment variable)
 
-Chrome runs with --enable-gpu --force_high_performance_gpu --enable-unsafe-swiftshader (set MOTLAB_GPU=default to leave out --force_high_performance_gpu), plus --no-sandbox when running as root (--gpu is accepted and ignored, so older commands
-that pass it keep working). Needs ffmpeg and ffprobe on PATH.
+Chrome runs with --enable-gpu --force_high_performance_gpu --enable-unsafe-swiftshader (set MOTLAB_GPU=default to leave out --force_high_performance_gpu), plus --no-sandbox when running as root (--gpu is deprecated: older commands that pass it
+keep working with a warning, until 2.0). Needs ffmpeg and ffprobe on PATH.
 
 Engine folder: ${fileURLToPath(new URL('..', import.meta.url))}  (README.md, example/, src/page/footage.js)`;
 
@@ -100,6 +102,17 @@ const num = (name, v, { min = 0, int = false } = {}) => {
   return n;
 };
 
+// motlab new <folder>: a copy of the sample project, without what a render or the viewer left in it.
+const LEFT_OUT = new Set(['out', 'selection', 'selection.json', 'selection.png', '.motlab']);
+function newProject(folder) {
+  if (!folder) throw new Error('new needs a folder for the project, such as: motlab new my-video');
+  const to = resolve(folder), from = fileURLToPath(new URL('../example', import.meta.url));
+  if (existsSync(to) && readdirSync(to).length) throw new Error(`${to} is not empty. Pick a new folder for the project`);
+  cpSync(from, to, { recursive: true, filter: f => !LEFT_OUT.has(relative(from, f).split(sep)[0]) });
+  console.log(`New project in ${to}: three scenes, music and three sound effects to start from.\nOpen it in the viewer: motlab edit ${JSON.stringify(folder)}`);
+  return 0;
+}
+
 export async function main(argv) {
   // setup hands its options to install.js, which has its own (--skill, --skill-dir, --link, --update, --dry-run).
   if (argv[0] === 'setup') {
@@ -114,6 +127,8 @@ export async function main(argv) {
     version: { type: 'boolean', short: 'v' },
   } });
   const [mode, page, out, ...rest] = positionals;
+  // deprecated (docs/stability.md): the GPU is used by default, so --gpu does nothing; it goes in 2.0
+  if (v.gpu) console.warn('--gpu is deprecated and does nothing: motlab uses the GPU by default. Leave it out; it is removed in motlab 2.0.');
   if (v.help || mode === 'help' || !mode && !v.version) { console.log(USAGE); return v.help || mode ? 0 : 1; }   // motlab help, --help or -h
   if (v.version || mode === 'version') { console.log(PKG.version); return 0; }   // motlab version, --version or -v
   if (mode === 'doctor') return doctor();
@@ -121,6 +136,7 @@ export async function main(argv) {
   if (mode === 'uninstall') return uninstall({ dryRun: v['dry-run'], yes: v.yes });
   // --foreground is the server itself (what start runs in the background); it runs until it is stopped.
   if (mode === 'start') return v.foreground ? (await startEditor(page, undefined, { domain: v.domain }) === 'joined' ? 0 : new Promise(() => {})) : (await startViewer({ domain: v.domain }), 0);
+  if (mode === 'new') return newProject(page);
   if (mode === 'edit') { await openInViewer(page); return 0; }
   if (mode === 'stop') { await stopViewer(); return 0; }
   if (mode === 'restart') { await restartViewer(); return 0; }
@@ -179,7 +195,7 @@ export async function main(argv) {
       qp: num('qp', v.qp, { min: 0, int: true }), codec: oneOf('codec', v.codec, ['auto', 'h264', 'hevc', 'prores4444']) });
     return 0;
   }
-  if (!['stills', 'video', 'events'].includes(mode)) throw new Error(`unknown mode "${mode}" (render, start, edit, stop, restart, working, history, stills, video, events, depth, matte, doctor, setup, update, uninstall, help or version)`);
+  if (!['stills', 'video', 'events'].includes(mode)) throw new Error(`unknown mode "${mode}" (render, new, start, edit, stop, restart, working, history, stills, video, events, depth, matte, doctor, setup, update, uninstall, help or version)`);
   if (!page || !out) throw new Error(`${mode} needs a page and an output path`);
   const common = { page, root: v.root, chrome: v.chrome };
 

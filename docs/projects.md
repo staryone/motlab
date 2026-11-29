@@ -53,9 +53,9 @@ The renderer and the viewer serve a few files for scene pages at fixed paths, so
 | `/__motlab/footage.js` | decodes video files inside the page ([Footage](#footage)) |
 | `/__motlab/cuts.js` | plays a cut list over one recording ([Cut lists](#cut-lists)) |
 | `/__motlab/motion.js` | easings, CSS `cubic-bezier`, exact springs, keyframes, stagger and motion blur, all pure functions of time |
-| `/__motlab/sprite.js` | sprite sheets and Aseprite exports played from `t`, and sprite stacks: an object as slices drawn one above another and turned, so it reads as solid |
-| `/__motlab/comp.js` | animation on real footage: reads the tracks `track.py` makes and the mattes `motlab matte` makes, and draws the footage with warps (ripple, shockwave, bulge, swirl, push, crack), canvases laid on it at tracked corners, matched to the shot, behind or inside a real object or only on a green screen, and patches over real objects ([Tracks and warps](#tracks-and-warps)) |
-| `/__motlab/camera.js` | a 2D camera from keys (where it looks, zoom, roll), long jumps between far places, following a moving thing, shake from seeded noise, and parallax for layers at different depths |
+| `/__motlab/sprite.js` | *Experimental* ([stability](stability.md)): sprite sheets and Aseprite exports played from `t`, and sprite stacks: an object as slices drawn one above another and turned, so it reads as solid |
+| `/__motlab/comp.js` | *Experimental* ([stability](stability.md)): animation on real footage: reads the tracks `track.py` makes and the mattes `motlab matte` makes, and draws the footage with warps (ripple, shockwave, bulge, swirl, push, crack), canvases laid on it at tracked corners, matched to the shot, behind or inside a real object or only on a green screen, and patches over real objects ([Tracks and warps](#tracks-and-warps)) |
+| `/__motlab/camera.js` | *Experimental* ([stability](stability.md)): a 2D camera from keys (where it looks, zoom, roll), long jumps between far places, following a moving thing, shake from seeded noise, and parallax for layers at different depths |
 | `/__motlab/transitions.js` | the scene transitions, also usable inside a page to mix two canvases |
 
 The skill's `references/motion-and-libraries.md` lists what is in `motion.js`, `camera.js` and `sprite.js` and how GSAP, Anime.js, Lottie and Theatre.js are driven from `renderAt`.
@@ -212,6 +212,8 @@ Tested: a 60 fps clip trimmed from 1.5 s into a 30 fps scene renders the exact s
 These were made with ffmpeg, not filmed on a phone, and played by a Chrome that could decode HEVC on this laptop. Chrome on a machine without HEVC decoding stops at `openFootage` with "this browser cannot decode".
 
 ### Tracks and warps
+
+*Experimental*: `track.py`, `<clip>.track.json` and `comp.js` may still change in a 1.x release ([stability](stability.md)).
 
 For animation that sits in the shot, `skills/motlab/scripts/track.py` follows points, a flat surface (four corners) or the whole frame through a clip and writes `<clip>.track.json` next to it, and `/__motlab/comp.js` reads it on the page. Its compositor draws the footage in WebGL2, bends it with warps, and lays canvases on it at tracked corners in perspective, with the footage's black and white levels, colour of light, grain, light wrap at the edges, motion blur from the track and a soft contact shadow. A layer can also go behind a real object or inside it, from a matte made by [`motlab matte`](cli.md#mattes) (SAM 2.1 tiny), or show only where the footage is a green or blue screen, so fingers stay in front of a phone's screen, with the key's spill taken off them and its tracking marks covered. A patch covers a real object with pixels from beside it or from another frame. The skill's `references/on-footage.md` says which parts each kind of shot needs, and how to call them.
 

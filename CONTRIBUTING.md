@@ -39,7 +39,7 @@ The code is plain JavaScript ESM with JSDoc, no TypeScript and no build step, be
 3. Say in the pull request what you did not test. The [roadmap](ROADMAP.md) shows what comes next; a change that builds an item from it says so.
 4. Do not commit generated output: `out/`, renders, `selection.json`, `selection/`.
 5. The viewer follows [DESIGN.md](DESIGN.md). Its text is in Indonesian and English, in the `TEXT` table at the top of its script; a new string needs both, short and in the same voice. `test/editor-text.test.js` checks that every key the page uses is there in both.
-6. A change to the page contract or `project.json` must keep existing projects working, or say clearly in the changelog what breaks.
+6. A change keeps everything [docs/stability.md](docs/stability.md) lists as stable working. Something stable that has to go is deprecated: it keeps working with a warning until 2.0, and the changelog lists it under *Deprecated*. An experimental part may change, with a changelog entry that says what changed.
 7. A skill's `name` matches its folder and its `description` stays at 500 characters or less, or Codex and other agents skip it without a word. `test/skills.test.js` checks both.
 
 ## Tests
@@ -56,7 +56,7 @@ Every file in `test/` runs with node:test. What they need:
 - Blender, from `BLENDER`, PATH or its Windows installer's folder: `solve.test.js` and the `glb` case of `slices.test.js`. Without it they are skipped.
 - The network: `MOTLAB_MODEL_TESTS=1` turns on the whole `motlab matte` run in `matte.test.js`, which downloads SAM 2.1 tiny (about 80 MB) the first time. The templates that load three.js or p5.js from jsDelivr are skipped when it cannot be reached.
 
-CI runs them on Ubuntu and Windows without Blender and without `MOTLAB_MODEL_TESTS`.
+CI runs them on Ubuntu, Windows and macOS without Blender and without `MOTLAB_MODEL_TESTS`.
 
 If you touch the renderer, include the render time of the sample project before and after: `motlab render example --scale 1`.
 

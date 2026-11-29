@@ -23,7 +23,7 @@ Please do not open a public issue for a vulnerability. Include the version or co
 
 ## Supported versions
 
-Only the latest commit on `main` is supported.
+The latest 1.x release gets security fixes. The 0.x releases get none; update to the latest release. What each release keeps stable is in [docs/stability.md](docs/stability.md).
 
 ## What motlab never asks for
 

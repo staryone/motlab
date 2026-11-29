@@ -2,6 +2,7 @@
 
 ```text
 motlab render <project> [out.mp4] [--scale 2] [--only 3] [--parallel 3] [--qp 22] [--codec hevc]  all scenes and audio in project.json, as one MP4
+motlab new <folder>                               a new project: a copy of the sample project to start from
 motlab start [--domain viewer.example.com]       the viewer in the background at http://127.0.0.1:4173, one for all projects
 motlab edit   [project]                           open a project in the viewer, starting it first if needed
 motlab stop | restart                             end the viewer, or start it again from the same folder
@@ -43,6 +44,8 @@ When the page throws while loading, the error names the file, line and column, f
 
 ## Depth maps
 
+*Experimental*: its options may still change in a 1.x release ([stability](stability.md)).
+
 ```bash
 motlab depth photo.jpg frame-0040.png
 motlab depth photo.jpg --cpu
@@ -55,6 +58,8 @@ The model is [Depth Anything V2 Small](https://huggingface.co/onnx-community/dep
 On the test laptop (Windows, RTX 3060 Laptop) the first run took 16 s with the download, and a later one 2.4 s in all for an 800x800 photo, of which the map took 0.2 s. Several images in one command load the model once. On the CPU the same photo took 3.9 s. Not tried: macOS, Linux, and a machine whose Chrome has no WebGPU.
 
 ## Mattes
+
+*Experimental*: its options may still change in a 1.x release ([stability](stability.md)).
 
 ```bash
 motlab matte footage/room.mp4 --click 910,540 --click 960,470 --name chair

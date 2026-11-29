@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -27,6 +27,38 @@ test('motlab version, --version and -v print the version from package.json and s
     assert.equal(r.status, 0, args.join(' '));
     assert.equal(r.stdout.trim(), version, args.join(' '));
   }
+});
+
+test('--gpu still works but warns that it is deprecated', () => {
+  const r = run('version', '--gpu');
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /--gpu is deprecated and does nothing/);
+  assert.doesNotMatch(run('version').stderr, /deprecated/);
+});
+
+// The package exports only package.json, so its modules in src/ are not part of the promise (docs/stability.md).
+// A package can import itself by name, which tries the package's own exports.
+test('the package exports package.json and keeps src/ to itself', async () => {
+  const { default: pkg } = await import('@motlab/cli/package.json', { with: { type: 'json' } });
+  assert.equal(pkg.name, '@motlab/cli');
+  await assert.rejects(import('@motlab/cli/src/render.js'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+  await assert.rejects(import('@motlab/cli'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+});
+
+test('motlab new copies the sample project without renders or notes, and only into an empty folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'motlab-new-'));
+  try {
+    const r = spawnSync(process.execPath, [bin, 'new', 'my-video'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /motlab edit "my-video"/);
+    const project = JSON.parse(readFileSync(join(dir, 'my-video', 'project.json'), 'utf8'));
+    for (const s of project.scenes) assert.ok(existsSync(join(dir, 'my-video', typeof s === 'string' ? s : s.file)), 'every scene is there');
+    for (const a of project.audio) assert.ok(existsSync(join(dir, 'my-video', a.file)), 'every audio file is there');
+    for (const f of ['out', 'selection', 'selection.json', '.motlab']) assert.ok(!existsSync(join(dir, 'my-video', f)), `${f} is left out`);
+    const again = spawnSync(process.execPath, [bin, 'new', 'my-video'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(again.status, 1); assert.match(again.stderr, /is not empty/);
+    assert.match(run('new').stderr, /new needs a folder/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('motlab depth checks its images before it starts Chrome', () => {

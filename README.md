@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/8f70bc60-5f56-4c4f-b55e-bf9f87ba1e34
 
 ## Install
 
-You need Node 24 or newer, Google Chrome or Chromium, and ffmpeg with ffprobe on PATH. Python 3 is optional and only used by the skills' helper scripts. Blender is optional too, for the asset skill's main 3D path.
+motlab runs on Windows, macOS and Linux. You need Node 24 or newer, Google Chrome or Chromium, and ffmpeg with ffprobe on PATH. Python 3 is optional and only used by the skills' helper scripts. Blender is optional too, for the asset skill's main 3D path.
 
 ```bash
 npm install -g @motlab/cli
@@ -100,7 +100,7 @@ Later, `motlab update` tells you when a new version is out and how to get it (fr
 
 ## Quick start
 
-1. Run `motlab edit example` in a folder that holds the sample project. In a clone that is the clone itself; after an npm install, copy `example/` out of the engine folder that `motlab --help` prints. It starts the viewer in the background, opens the sample project and prints its address, `http://127.0.0.1:4173/p/example/`. Space plays, the arrow keys on the timeline step one frame, Ctrl+scroll zooms the timeline, and a drag on the preview marks a box.
+1. Run `motlab new my-video` for a copy of the sample project (three scenes, music and three sound effects), then `motlab edit my-video`. It starts the viewer in the background, opens the project and prints its address, `http://127.0.0.1:4173/p/my-video/`. Space plays, the arrow keys on the timeline step one frame, Ctrl+scroll zooms the timeline, and a drag on the preview marks a box.
 2. To make your own video, put your references in a folder and ask your agent, for example:
 
    ```text
@@ -113,7 +113,7 @@ Later, `motlab update` tells you when a new version is out and how to get it (fr
 The viewer keeps running in the background for every project: `motlab stop` ends it, `motlab restart` starts it again, and `motlab start` starts it without opening a project. `motlab help` lists every command. Its text is in English or Indonesian, following your browser, and the project menu switches it. You can also render from the command line:
 
 ```bash
-motlab render example --scale 1
+motlab render my-video --scale 1
 ```
 
 ## Speed
@@ -157,6 +157,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 | Projects, scenes, audio and footage | [Projects](docs/projects.md) |
 | The viewer, keys, `selection.json`, the viewer on a VPS | [Viewer](docs/viewer.md) |
 | Commands, options and the page contract | [Command line](docs/cli.md) |
+| What every 1.x release keeps working, and what is experimental | [Stability](docs/stability.md) |
 | How a render works, encoders, file size, measurements, quirks | [Rendering](docs/rendering.md) |
 | What the skill does and its references | [SKILL.md](skills/motlab/SKILL.md), [skill references](skills/motlab/references/) |
 | Asset kits: tokens, 2D, 3D | [motlab-assets SKILL.md](skills/motlab-assets/SKILL.md), [its references](skills/motlab-assets/references/) |
@@ -197,7 +198,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 <br>
 
-> Yes. CI runs every test on Ubuntu and Windows on each change, the end-to-end renders included. On Linux, a 42 s, 1080x1920 project was made on Ubuntu 24.04 with no GPU and rendered in about 82 s with the Chromium Playwright downloads (issue #8). On macOS, the npm package rendered the bundled 9 s example at 1080p on an Apple M5 with Chrome on Metal ([install notes](docs/install.md#macos-render-check)). motlab is built on Windows 11, where the speed numbers above were measured.
+> Yes. CI runs every test on Ubuntu, Windows and macOS on each change, the end-to-end renders included. On Linux, a 42 s, 1080x1920 project was made on Ubuntu 24.04 with no GPU and rendered in about 82 s with the Chromium Playwright downloads (issue #8). On macOS, the npm package rendered the bundled 9 s example at 1080p on an Apple M5 with Chrome on Metal ([install notes](docs/install.md#macos-render-check)). motlab is built on Windows 11, where the speed numbers above were measured.
 
 </details>
 
@@ -235,7 +236,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 ## Tested on
 
-Every change runs the whole test suite on Ubuntu and Windows in CI, the end-to-end renders included. motlab is built and measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop), the npm package renders on macOS (Apple M5), and a 42 s portrait video was made on Ubuntu 24.04 without a GPU. The skill has made two real videos from start to finish, a 2-minute demo of motlab in 10 scenes and a 19-second ad in 7, both rendered at 4K, and the viewer runs a 45-scene project. Alpha output (`--codec prores4444`, `.mov` with PCM audio) gives transparent video to put over footage in an editor. The Blender path has rendered a whole sequence on Blender 5.2, played by a scene page into an MP4, and the asset skill has baked, exported and re-imported its assets, a Rigify rig among them. The [roadmap](ROADMAP.md) shows what comes next.
+Every change runs the whole test suite on Ubuntu, Windows and macOS in CI, the end-to-end renders included. motlab is built and measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop), the npm package renders on macOS (Apple M5), and a 42 s portrait video was made on Ubuntu 24.04 without a GPU. The skill has made two real videos from start to finish, a 2-minute demo of motlab in 10 scenes and a 19-second ad in 7, both rendered at 4K, and the viewer runs a 45-scene project. Alpha output (`--codec prores4444`, `.mov` with PCM audio) gives transparent video to put over footage in an editor. The Blender path has rendered a whole sequence on Blender 5.2, played by a scene page into an MP4, and the asset skill has baked, exported and re-imported its assets, a Rigify rig among them. The [roadmap](ROADMAP.md) shows what comes next.
 
 ## Contributing
 

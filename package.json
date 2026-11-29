@@ -25,6 +25,9 @@
   "engines": {
     "node": ">=24"
   },
+  "exports": {
+    "./package.json": "./package.json"
+  },
   "bin": {
     "motlab": "bin/motlab.js"
   },

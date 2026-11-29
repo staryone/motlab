@@ -1,5 +1,5 @@
-# Runs the tests, the end-to-end renders among them, on Linux and Windows with the runner's own Chrome. The runners
-# have no GPU, so Chrome draws in software and encodes with its software H.264 encoder.
+# Runs the tests, the end-to-end renders among them, on Linux, Windows and macOS with the runner's own Chrome. The
+# Linux and Windows runners have no GPU, so Chrome draws in software and encodes with its software H.264 encoder.
 name: CI
 
 on:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -35,6 +35,14 @@ jobs:
       - name: ffmpeg (Windows)
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
+      - name: ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      # the runner's own Python on macOS is Homebrew's, which refuses pip install (PEP 668)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os == 'macOS'
+        with:
+          python-version: '3.12'
       - run: npm ci --no-audit --no-fund
       - name: Python packages
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m pip install -r skills/motlab/requirements.txt
