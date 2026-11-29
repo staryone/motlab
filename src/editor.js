@@ -98,15 +98,19 @@ export function startEditor(target, port = 4173, { domain, password = process.en
 
   let exporting = false;
   const live = createLive();   // file changes and the agent's work, to the open pages (src/live.js)
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname);
+  const respond = async (req, res) => {
+    let url, path;
+    try { url = new URL(req.url, 'http://x'); path = decodeURIComponent(url.pathname); }
+    catch { return res.writeHead(400).end('bad address'); }   // such as /% or //
+    // Without a domain the viewer answers only to this machine's own names. A site whose name a DNS server points at
+    // 127.0.0.1 (DNS rebinding) gets a 403, so it can neither read the projects' files nor write to them.
+    if (!access && !/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/i.test(req.headers.host || '')) return res.writeHead(403).end('forbidden');
     if (access && await access.guard(req, res, path, readBody)) return;   // the login, when served on a domain
-    // Only the viewer's own page may write: another site open in the browser (or a DNS-rebound name) gets a 403,
-    // so it cannot write selection.json, add a project or start an export. `motlab edit` sends no Origin.
+    // Only the viewer's own page may write: another site open in the browser gets a 403, so it cannot write
+    // selection.json, add a project or start an export. `motlab edit` sends no Origin.
     if (req.method === 'POST') {
       const host = req.headers.host || '', origin = req.headers.origin;
-      const local = /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host);
-      if (access ? !access.writeAllowed(req) : !local || (origin && origin !== `http://${host}`)) return res.writeHead(403).end('forbidden');
+      if (access ? !access.writeAllowed(req) : origin && origin !== `http://${host}`) return res.writeHead(403).end('forbidden');
     }
     if (path === '/__motlab/editor') return json(res, { motlab: 'editor', pid: process.pid, workspace, domain: access?.domain });   // how motlab edit/stop find this viewer
     if (req.method === 'POST' && path === '/__motlab/stop') {   // motlab stop: end a running export (its Chrome closes), then exit
@@ -243,7 +247,13 @@ export function startEditor(target, port = 4173, { domain, password = process.en
     const asset = join(root, sub);
     if (!asset.startsWith(root + sep) || !existsSync(asset) || statSync(asset).isDirectory()) return res.writeHead(404).end();
     sendFile(req, res, asset);
-  });
+  };
+  // A request that fails ends with a 500 and leaves the viewer running for the others.
+  const server = createServer((req, res) => respond(req, res).catch(e => {
+    console.error(e);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end();
+  }));
 
   // A viewer already on the port takes this project and the command ends; something else on the port, or an older
   // viewer, means the next free port.

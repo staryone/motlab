@@ -32,6 +32,7 @@
     "bin/",
     "src/",
     "skills/",
+    "!**/__pycache__/",
     "example/",
     "!example/out/",
     "!example/selection.json",
