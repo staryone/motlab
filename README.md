@@ -130,7 +130,7 @@ Time is the whole command, the median of three runs. At 4K the same scene took m
 
 Remotion and HyperFrames drew on the laptop's integrated Radeon. motlab on the same Radeon took 8.0 to 12.0 s at 1080p and 13.2 to 22.5 s at 4K. With Chrome drawing in software instead of on a GPU, motlab was still the fastest at 1080p (19.2 s against 28.3 s for HyperFrames), but at 4K HyperFrames was faster (43.4 s against 60.7 s).
 
-This is one scene on one machine; macOS and Linux were not measured. The other settings, quality (SSIM) and file sizes are in [the benchmark](docs/rendering.md#against-remotion-and-hyperframes), and [bench/](bench/README.md) runs it again.
+The other settings, quality (SSIM) and file sizes are in [the benchmark](docs/rendering.md#against-remotion-and-hyperframes), and [bench/](bench/README.md) runs it again on your machine.
 
 ## How it works
 
@@ -162,7 +162,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 | Asset kits: tokens, 2D, 3D | [motlab-assets SKILL.md](skills/motlab-assets/SKILL.md), [its references](skills/motlab-assets/references/) |
 | Ready-made looks | [motlab-styles SKILL.md](skills/motlab-styles/SKILL.md), [its styles](skills/motlab-styles/styles/) |
 | The viewer's visual design | [DESIGN.md](DESIGN.md) |
-| What is not built or not tested yet | [Roadmap](ROADMAP.md) |
+| What comes next and what each release shipped | [Roadmap](ROADMAP.md) |
 | Changes | [Changelog](CHANGELOG.md) |
 
 ## FAQ
@@ -189,7 +189,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 <br>
 
-> It renders faster with one, and every render prints the GPU it got on its first line. On the test laptop, with Chrome drawing in software instead, renders took 2.8 to 4.5 times as long. A machine that has no GPU at all, such as a cloud server, has not been tested, and neither has a 3D scene without a GPU.
+> No. It renders faster with one, and every render prints the GPU it got on its first line. Without a GPU, Chrome draws in software: CI renders every end-to-end test that way on Ubuntu and Windows, and a 42 s, 1080x1920 video was made on Ubuntu 24.04 with no GPU. On the test laptop, drawing in software took 2.8 to 4.5 times as long as the GPU.
 
 </details>
 
@@ -197,7 +197,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 <br>
 
-> A real video has now been made on Linux: a 42 s, 1080x1920 project on Ubuntu 24.04 with no GPU, rendered in about 82 s with the Chromium Playwright downloads (issue #8). CI also runs the end-to-end renders on Ubuntu. On macOS, the npm package rendered the bundled 9 s example at 1080p on an Apple M5 with Chrome using Metal. See the [install notes](docs/install.md#macos-render-check) for the setup and output. Everything else was built and measured on one Windows laptop.
+> Yes. CI runs every test on Ubuntu and Windows on each change, the end-to-end renders included. On Linux, a 42 s, 1080x1920 project was made on Ubuntu 24.04 with no GPU and rendered in about 82 s with the Chromium Playwright downloads (issue #8). On macOS, the npm package rendered the bundled 9 s example at 1080p on an Apple M5 with Chrome on Metal ([install notes](docs/install.md#macos-render-check)). motlab is built on Windows 11, where the speed numbers above were measured.
 
 </details>
 
@@ -205,7 +205,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 <br>
 
-> Yes, with the viewer on a server of yours: `motlab start --domain viewer.example.com` behind a reverse proxy such as Caddy, with a password you set, as described in [the viewer docs](docs/viewer.md#on-a-vps-with-a-domain). An agent can set it up from [its install steps](docs/install-for-agents.md). Without a domain, `tailscale serve` on the server keeps the viewer private to your own devices; that setup has opened the viewer on a Linux VPS from a laptop and a phone ([Tailscale](docs/viewer.md#on-a-vps-with-a-domain)). On the same Wi-Fi without a server, there is no option yet. The login behind Caddy has been tested on the Windows laptop, not yet on a real VPS.
+> Yes, with the viewer on a server of yours: `motlab start --domain viewer.example.com` behind a reverse proxy such as Caddy, with a password you set, as described in [the viewer docs](docs/viewer.md#on-a-vps-with-a-domain). An agent can set it up from [its install steps](docs/install-for-agents.md). Without a domain, `tailscale serve` on the server keeps the viewer private to your own devices; that setup has opened the viewer on a Linux VPS from a laptop and a phone ([Tailscale](docs/viewer.md#on-a-vps-with-a-domain)).
 
 </details>
 
@@ -233,9 +233,9 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 </details>
 
-## Status
+## Tested on
 
-motlab is young and has been built and measured on one Windows laptop with an RTX 3060. The skill has made two real videos from start to finish, a 2-minute demo of motlab in 10 scenes and a 19-second ad in 7, both rendered at 4K, and the viewer has been tried with a 45-scene project. Alpha output (`--codec prores4444`, `.mov` with PCM audio) is supported for transparent video to put over footage in an editor. The Blender path has rendered a whole test sequence on Blender 5.2, played by a scene page into an MP4, and the asset skill has baked, exported and re-imported test assets, a Rigify rig among them. The [roadmap](ROADMAP.md) lists what is open.
+Every change runs the whole test suite on Ubuntu and Windows in CI, the end-to-end renders included. motlab is built and measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop), the npm package renders on macOS (Apple M5), and a 42 s portrait video was made on Ubuntu 24.04 without a GPU. The skill has made two real videos from start to finish, a 2-minute demo of motlab in 10 scenes and a 19-second ad in 7, both rendered at 4K, and the viewer runs a 45-scene project. Alpha output (`--codec prores4444`, `.mov` with PCM audio) gives transparent video to put over footage in an editor. The Blender path has rendered a whole sequence on Blender 5.2, played by a scene page into an MP4, and the asset skill has baked, exported and re-imported its assets, a Rigify rig among them. The [roadmap](ROADMAP.md) shows what comes next.
 
 ## Contributing
 

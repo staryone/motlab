@@ -36,7 +36,7 @@ The code is plain JavaScript ESM with JSDoc, no TypeScript and no build step, be
 
 1. Docs move with the code in the same commit. A new flag, field or behaviour updates the README or the doc in `docs/` that describes it, `SKILL.md` if the agent uses it, and `CHANGELOG.md`. A doc that describes something the code does not do is a bug.
 2. Numbers come with what produced them. "Faster" is not a change note; "1080p, 200 frames, 2.9 s to 2.1 s on an RTX 3060 laptop" is.
-3. Say what you did not test. The [roadmap](ROADMAP.md) keeps the list of what has not been tried, and a change that tests one of those items removes it.
+3. Say in the pull request what you did not test. The [roadmap](ROADMAP.md) shows what comes next; a change that builds an item from it says so.
 4. Do not commit generated output: `out/`, renders, `selection.json`, `selection/`.
 5. The viewer follows [DESIGN.md](DESIGN.md). Its text is in Indonesian and English, in the `TEXT` table at the top of its script; a new string needs both, short and in the same voice. `test/editor-text.test.js` checks that every key the page uses is there in both.
 6. A change to the page contract or `project.json` must keep existing projects working, or say clearly in the changelog what breaks.

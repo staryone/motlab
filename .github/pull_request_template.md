@@ -10,5 +10,5 @@ Render time before and after, what you looked at in the viewer, or the case that
 
 - [ ] `npm test` passes
 - [ ] Docs updated in the same commit: the doc in `docs/` that owns this, README if its claims change, `SKILL.md` if the agent uses it, `CHANGELOG.md`
-- [ ] `ROADMAP.md` updated if this builds or tests something listed there
+- [ ] `ROADMAP.md` updated if this builds an item from its queue
 - [ ] No generated output or private files committed
