@@ -264,7 +264,7 @@ test('project: --only re-renders one scene and the transition touching it, reuse
   assert.equal((await probeVideo(join(dir, 'only-cold.mp4'))).frames, 60);
 });
 
-test('project: parts render several at a time in order, and a failing part is tried again one at a time', async () => {
+test('project: parts render several at a time in order, and a failing part is tried again one at a time', { timeout: 120000 }, async () => {
   const proj = join(dir, 'parallel'), flat = (name, colour) => writeFileSync(join(proj, name), `<!doctype html><canvas id="c" width="320" height="180"></canvas><script>
     const c = document.getElementById('c').getContext('2d'); window.TOTAL = 1; window.ready = Promise.resolve(true);
     window.renderAt = () => { c.fillStyle = '${colour}'; c.fillRect(0, 0, 320, 180); };</script>`);

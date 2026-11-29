@@ -139,6 +139,8 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     const known = [], learned = new EventTarget();
     const learn = (i, frames) => { known[i] = frames; learned.dispatchEvent(new Event('frames')); };
     const framesOf = (i, signal) => known[i] !== undefined ? known[i] : new Promise((ok, no) => {
+      // A part that got here after the render was stopped would wait forever: the abort event has already fired.
+      if (signal.aborted) return no(signal.reason);
       const done = () => { learned.removeEventListener('frames', check); signal.removeEventListener('abort', abort); };
       const check = () => { if (known[i] !== undefined) { done(); ok(known[i]); } };
       const abort = () => { done(); no(signal.reason); };
