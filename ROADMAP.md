@@ -4,18 +4,18 @@ How motlab grows from a render engine into a whole video workflow for agents: sc
 
 ## Where we are
 
-The latest release is [v0.4.1](https://github.com/staryone/motlab/releases/tag/v0.4.1): the engine, the viewer and two skills (motlab and motlab-assets), on npm as `@motlab/cli`. What changed is in the [release notes](https://github.com/staryone/motlab/releases/tag/v0.4.1) and the [changelog](CHANGELOG.md). Version 0.5.0 is built and on `main`, and the queue below is what it brings and what comes after it.
+The latest release is [v0.4.1](https://github.com/staryone/motlab/releases/tag/v0.4.1): the engine, the viewer and two skills (motlab and motlab-assets), on npm as `@motlab/cli`. What changed is in the [release notes](https://github.com/staryone/motlab/releases/tag/v0.4.1) and the [changelog](CHANGELOG.md). Version 1.0.0 is built and on `main`, and the queue below is what it brings and what comes after it.
 
 ## What's next
 
 | Version | Item | What it means |
 |---------|------|---------------|
-| v0.5.0 | Animation on real footage | `track.py` follows points, planes and the camera through a clip, and `comp.js` lays animation onto the footage with warps, matched light, grain and motion blur. |
-| v0.5.0 | Mattes and a 3D camera | `motlab matte` finds an object in every frame with SAM 2.1, so animation can pass behind it, and `blender/solve.py` solves a moving camera for three.js. |
-| v0.5.0 | Camera, depth and sprites | `camera.js` for keys, shake and parallax, `motlab depth` to cut a photo into layers, and `sprite.js` for sprite sheets and sprite stacks. |
-| v0.5.0 | Overlays, alpha and music | Overlays over the whole video, ProRes 4444 with alpha, `beats.py`, and the music's bars on the viewer's timeline. |
-| v0.5.0 | History and dark mode | A checkpoint of the project before and after each round of the agent's work, compared and restored in the viewer, and the viewer in dark mode. |
-| v0.5.0 | motlab-styles | The third skill: ready-made styles (Ad morph, Kinetic reel, Pixel art), used when you ask for one. |
+| v1.0.0 | Animation on real footage | `track.py` follows points, planes and the camera through a clip, and `comp.js` lays animation onto the footage with warps, matched light, grain and motion blur. |
+| v1.0.0 | Mattes and a 3D camera | `motlab matte` finds an object in every frame with SAM 2.1, so animation can pass behind it, and `blender/solve.py` solves a moving camera for three.js. |
+| v1.0.0 | Camera, depth and sprites | `camera.js` for keys, shake and parallax, `motlab depth` to cut a photo into layers, and `sprite.js` for sprite sheets and sprite stacks. |
+| v1.0.0 | Overlays, alpha and music | Overlays over the whole video, ProRes 4444 with alpha, `beats.py`, and the music's bars on the viewer's timeline. |
+| v1.0.0 | History and dark mode | A checkpoint of the project before and after each round of the agent's work, compared and restored in the viewer, and the viewer in dark mode. |
+| v1.0.0 | motlab-styles | The third skill: ready-made styles (Ad morph, Kinetic reel, Pixel art), used when you ask for one. |
 | Later | Marks on footage | Points, the corners of a screen and outlines drawn on footage in the viewer, saved as data the scene reads. |
 | Later | Render on your own machine | Export in the viewer on a VPS hands the render to your laptop when it is on. |
 | Later | The viewer on a phone with less setup | `motlab start --tailscale` starts the viewer on your tailnet name, and `motlab start --tunnel` serves it through Cloudflare Tunnel, with no Caddy and no open ports. |
