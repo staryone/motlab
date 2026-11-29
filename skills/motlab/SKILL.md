@@ -47,7 +47,7 @@ This skill drives the motlab engine, a command-line tool, and can do nothing wit
   then `npx @motlab/cli setup --skill none` (the skills are already here, so setup adds only the command and checks
   the machine). From a clone, the folder with `install.js`, it is `node install.js --skill none` there. When they say
   it is done, run `motlab --version` again, and go through what `motlab doctor` marks FAIL with them. If npm is missing
-  or the install fails, give them the install guide: https://github.com/staryone/motlab/blob/v0.4.1/docs/install.md.
+  or the install fails, give them the install guide: https://github.com/staryone/motlab/blob/v1.0.0/docs/install.md.
 - **It prints an error or the help instead of a version.** The engine is older than this skill. Tell the user, and
   give them the update below.
 
@@ -203,7 +203,7 @@ promo/
   viewer shows a saved scene by itself. Space plays, arrows step frames on the timeline, Ctrl+scroll or `+`/`-` zooms the
   timeline, Export renders 720p to 4K.
 - When the user wants to review from their phone or another computer, the viewer can run on a server of theirs, behind
-  a domain and a password they set. Setting up the server is theirs: give them the guide, https://github.com/staryone/motlab/blob/v0.4.1/docs/viewer.md#on-a-vps-with-a-domain. Never handle,
+  a domain and a password they set. Setting up the server is theirs: give them the guide, https://github.com/staryone/motlab/blob/v1.0.0/docs/viewer.md#on-a-vps-with-a-domain. Never handle,
   print or store the password.
 - A click writes `<video>/selection.json`:
 

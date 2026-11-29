@@ -4,18 +4,12 @@ How motlab grows from a render engine into a whole video workflow for agents: sc
 
 ## Where we are
 
-The latest release is [v0.4.1](https://github.com/staryone/motlab/releases/tag/v0.4.1): the engine, the viewer and two skills (motlab and motlab-assets), on npm as `@motlab/cli`. What changed is in the [release notes](https://github.com/staryone/motlab/releases/tag/v0.4.1) and the [changelog](CHANGELOG.md). Version 1.0.0 is built and on `main`, and the queue below is what it brings and what comes after it.
+The latest release is [v1.0.0](https://github.com/staryone/motlab/releases/tag/v1.0.0): the engine, the viewer and three skills (motlab, motlab-assets and motlab-styles), on npm as `@motlab/cli`, with what every 1.x release keeps working written down in [docs/stability.md](docs/stability.md). What changed is in the [release notes](https://github.com/staryone/motlab/releases/tag/v1.0.0) and the [changelog](CHANGELOG.md), and the queue below is what comes next.
 
 ## What's next
 
 | Version | Item | What it means |
 |---------|------|---------------|
-| v1.0.0 | Animation on real footage | `track.py` follows points, planes and the camera through a clip, and `comp.js` lays animation onto the footage with warps, matched light, grain and motion blur. |
-| v1.0.0 | Mattes and a 3D camera | `motlab matte` finds an object in every frame with SAM 2.1, so animation can pass behind it, and `blender/solve.py` solves a moving camera for three.js. |
-| v1.0.0 | Camera, depth and sprites | `camera.js` for keys, shake and parallax, `motlab depth` to cut a photo into layers, and `sprite.js` for sprite sheets and sprite stacks. |
-| v1.0.0 | Overlays, alpha and music | Overlays over the whole video, ProRes 4444 with alpha, `beats.py`, and the music's bars on the viewer's timeline. |
-| v1.0.0 | History and dark mode | A checkpoint of the project before and after each round of the agent's work, compared and restored in the viewer, and the viewer in dark mode. |
-| v1.0.0 | motlab-styles | The third skill: ready-made styles (Ad morph, Kinetic reel, Pixel art), used when you ask for one. |
 | Later | Marks on footage | Points, the corners of a screen and outlines drawn on footage in the viewer, saved as data the scene reads. |
 | Later | Render on your own machine | Export in the viewer on a VPS hands the render to your laptop when it is on. |
 | Later | The viewer on a phone with less setup | `motlab start --tailscale` starts the viewer on your tailnet name, and `motlab start --tunnel` serves it through Cloudflare Tunnel, with no Caddy and no open ports. |
@@ -34,3 +28,4 @@ Every version below links to its notes on [GitHub](https://github.com/staryone/m
 | [v0.3.0](https://github.com/staryone/motlab/releases/tag/v0.3.0) | Hermes Agent, a player bar in full screen, notes you can move and resize, a phone layout for the viewer, and renders as root in containers and on servers. |
 | [v0.4.0](https://github.com/staryone/motlab/releases/tag/v0.4.0) | The viewer on your own domain behind a password, scenes rendered several at a time, `--only`, scenes that reload when saved, the pencil, layer and `.glsl` transitions, and one recording split into scenes with captions. |
 | [v0.4.1](https://github.com/staryone/motlab/releases/tag/v0.4.1) | `motlab --version`, the skills through `npx skills add`, and fixes across the viewer, cut lists and setup. |
+| [v1.0.0](https://github.com/staryone/motlab/releases/tag/v1.0.0) | A written promise of what 1.x keeps working, animation on real footage (tracks, mattes and a solved 3D camera), a camera, depth layers and sprites for scene pages, overlays, video with alpha, scenes timed to music, a history of each project, dark mode, the motlab-styles skill and `motlab new`. |

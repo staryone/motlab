@@ -1,6 +1,6 @@
 {
   "name": "@motlab/cli",
-  "version": "0.4.1",
+  "version": "1.0.0",
   "description": "Video as code: canvas scene pages rendered frame by frame in headless Chrome with WebCodecs, a project format with audio, a web viewer, and an agent skill that builds the scenes.",
   "license": "MIT OR Apache-2.0",
   "author": "StaryOne",

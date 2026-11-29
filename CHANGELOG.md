@@ -2,7 +2,7 @@
 
 Changes are listed by release, newest first. The sections dated before 0.1.0 record what was built on the way to the first release.
 
-## Unreleased
+## 1.0.0 (2026-11-29)
 
 motlab 1.0. What every 1.x release keeps working is written down in [docs/stability.md](docs/stability.md): the page contract, `project.json`, the commands, `selection.json` and the page libraries, with the newest tools marked experimental. Since 0.4.1 motlab draws animation on real footage (tracks, mattes and a solved 3D camera), gives scene pages a camera, depth layers and sprites, draws overlays over the whole video, writes video with alpha, times scenes to the music's beats, keeps a history of each project in the viewer, has a dark mode, gets a third skill for ready-made styles, and starts a project with `motlab new`.
 
