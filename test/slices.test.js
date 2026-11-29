@@ -1,5 +1,5 @@
 // skills/motlab-assets/scripts/slices.py: sprite stacks from flat views, from distance functions and, when Blender is
-// installed (on PATH, or BLENDER), from a 3D model.
+// installed (BLENDER, on PATH, or in its Windows installer's folder), from a 3D model.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -63,7 +63,12 @@ print(info['slices'], info['width'], info['depth'], info['voxel'])`, join(dir, '
   assert.equal(voxel('ball', 0, 0, 0), '0,0,0,0', 'a corner of the box is outside the ball');
 });
 
-const blender = process.env.BLENDER || (spawnSync(process.platform === 'win32' ? 'where' : 'which', ['blender'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0] || '').trim();
+// as test/solve.test.js finds it: BLENDER, PATH, or on Windows the installer's folder, which it leaves off PATH
+const found = (spawnSync(process.platform === 'win32' ? 'where' : 'which', ['blender'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0] || '').trim();
+const windows = 'C:\\Program Files\\Blender Foundation';
+const installed = process.platform === 'win32' && existsSync(windows)
+  ? spawnSync('cmd', ['/c', 'dir', '/b', '/s', `${windows}\\blender.exe`], { encoding: 'utf8' }).stdout.split(/\r?\n/).find(Boolean) : '';
+const blender = process.env.BLENDER || found || installed;
 test('glb: a model voxelized in Blender takes its texture and its material colour', { skip: !blender && 'Blender is not installed' }, () => {
   // A 2 x 1 x 0.5 m base textured green on the left and blue on the right, and a red cube on it towards the front.
   writeFileSync(join(dir, 'make.py'), `

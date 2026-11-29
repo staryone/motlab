@@ -37,8 +37,8 @@ def parse(spec):
 def main():
     a = sys.argv[1:]; n = 20
     if '--smooth' in a: i = a.index('--smooth'); n = int(a[i + 1]); del a[i:i + 2]
+    if len(a) < 3 or a[0].startswith('-'): sys.exit('usage: python mesh_export.py <out_dir> <name> <part.npz>:<#hex>[:rough[:metal]] ... [--smooth 20]')
     out, name, specs = a[0], a[1], a[2:]
-    if not specs: sys.exit('usage: mesh_export.py <out_dir> <name> <part.npz>:<#hex>[:rough[:metal]] ... [--smooth 20]')
     os.makedirs(out, exist_ok=True)
     parts = []
     for s in specs:

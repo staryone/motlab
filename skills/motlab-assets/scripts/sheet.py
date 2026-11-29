@@ -7,6 +7,7 @@ a = sys.argv[1:]; opt = lambda k, d: int(a[a.index(k) + 1]) if k in a else d
 cols, cell = opt('--cols', 4), opt('--cell', 512)
 for k in ('--cols', '--cell'):
     if k in a: i = a.index(k); del a[i:i + 2]
+if len(a) < 2 or a[0].startswith('-'): sys.exit('usage: python sheet.py <out.jpg> <image or folder> ... [--cols 4] [--cell 512]')
 out, srcs = a[0], a[1:]
 fs = []
 for s in srcs: fs += sorted(f for e in ('png', 'jpg', 'jpeg', 'webp') for f in glob.glob(os.path.join(s, f'*.{e}'))) if os.path.isdir(s) else [s]

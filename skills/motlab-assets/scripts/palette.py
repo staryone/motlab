@@ -30,8 +30,10 @@ def hexes(tokens):   # every "#rrggbb" string anywhere under "color"
         elif isinstance(v, str) and v.startswith('#') and len(v) == 7: out[k] = v
     walk(tokens.get('color', tokens), ''); return out
 
+USAGE = 'usage: python palette.py <image or folder> ... [--k 8]\n       python palette.py check <tokens.json> <image or folder> ...'
 a = sys.argv[1:]
-if a and a[0] == 'check':
+if not a or a[0].startswith('-') or (a[0] == 'check' and len(a) < 3): sys.exit(USAGE)
+if a[0] == 'check':
     toks = hexes(json.load(open(a[1], encoding='utf-8'))); names = list(toks)
     if not toks: sys.exit('no "#rrggbb" colours under "color" in ' + a[1])
     T = lab(np.array([[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in toks.values()], np.float64))
@@ -42,6 +44,7 @@ if a and a[0] == 'check':
 else:
     k = int(a[a.index('--k') + 1]) if '--k' in a else 8
     if '--k' in a: i = a.index('--k'); del a[i:i + 2]
+    if not files(a): sys.exit('no images (.png or .jpg) in ' + ', '.join(a))
     px = np.concatenate([pixels(f) for f in files(a)])
     cent, lbl = kmeans2(px, k, minit='++', seed=0); share = np.bincount(lbl, minlength=k) / len(lbl)
     for i in np.argsort(-share):
