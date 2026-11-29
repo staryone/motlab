@@ -20,23 +20,25 @@ A video engine where every scene is code, and an agent skill that writes the sce
 
 ---
 
-Every scene is a canvas page with one function, `renderAt(t)`, that draws the frame at time `t`. motlab plays the pages in a web viewer where you step through them frame by frame, and renders them to MP4 in headless Chrome. You hand your agent a folder of references (logos, screenshots, footage, fonts, music, voice) and a direction, and it builds every scene, opens the viewer and revises from your notes. No AI image or video model is involved.
+Every scene is a canvas page with one function, `renderAt(t)`, that draws the frame at time `t`. motlab plays the pages in a viewer where you step through them frame by frame, and renders them to MP4 in headless Chrome. Give your agent a folder of references (logos, screenshots, footage, fonts, music, voice) and a direction, and it builds every scene, opens the viewer and revises from your notes. No AI image or video model is involved.
 
 The ad above (19 seconds, 7 scenes) was made with motlab and its skill, reviewed in the viewer and exported at 4K. The preview is silent; [watch it with sound](https://github.com/user-attachments/assets/5e2ff219-697c-459f-a273-f36cb11db1d1).
 
 ## What it does
 
-- Your agent writes each scene as a canvas page, from your references and a short brief.
-- The viewer plays the real pages with their audio, frame by frame, with a timeline you can zoom and step through.
-- You point at what to change: click a frame, drag a box over a part of it, or mark a time range, and type a note on it. The agent reads every note from `selection.json` and works through them by number.
-- Versions of a project sit side by side in the viewer, so a second cut does not overwrite the first.
-- Export renders 720p, 1080p, 1440p or 4K MP4, with the scenes' transitions, music and voice mixed in. Scenes render three at a time by default (fewer on a small machine, and the Export menu lets you pick 1 to 4), which took a project of 12 short scenes from 93 to 53 s at 4K, and `"qp"` in `project.json` makes the file smaller (about 30% at `22`) when you need that.
-- The viewer can run on your own server behind a domain and a password, so you can review and export from your phone.
-- Notes are a box, a point or a pencil drawing on the frame. The viewer loads a scene again by itself when the agent saves it, and marks the scenes the agent says it is working on.
-- A long talking-head take is cut at its pauses and can be split into one scene per section, with captions placed from a transcript.
-- Frames are encoded with WebCodecs inside the page, so they never leave Chrome as images. On a GPU that made it 2 to 4 times as fast as Remotion and HyperFrames on the [benchmark scene](#speed).
-- A second skill, `motlab-assets`, builds reusable asset kits the same way: icons, illustrations, 2D characters with a rig, transitions, 3D objects and textures, rendered to transparent PNG plus SVG, or GLB, FBX and OBJ with PBR textures. Every video that uses the kit shares one look.
-- The motlab skill has no look of its own: it knows the engine, its tools and how to direct and build a video, and the look comes from your references or from another skill you use. A third skill, `motlab-styles`, holds ready-made styles with their rules and templates, for when you ask for one, and writes down the look of a reference video as a style. A style is a guide that keeps a video on course where your references leave things open, not a look to copy exactly: your references and words come first.
+- Your agent writes each scene as a canvas page from your references and a short brief, in the look your references set.
+- The viewer plays the real pages with their audio, frame by frame, on a timeline you can zoom and step through.
+- You mark what to change on the frame itself, with a click, a box, a pencil stroke or a time range, and a note on each. The agent reads the notes from `selection.json` and works through them by number.
+- The viewer reloads a scene as soon as the agent saves it, shows which scenes the agent is working on, and keeps a history of the project to compare and restore.
+- Versions of a project sit side by side, so a second cut does not overwrite the first.
+- Export renders MP4 at 720p, 1080p, 1440p or 4K with the transitions, overlays, music and voice, three scenes at a time. For video to lay over footage in an editor, it writes ProRes 4444 with alpha.
+- Animation can sit inside real footage. `track.py` follows points, flat surfaces and the camera, Blender solves a moving camera for three.js, `motlab matte` finds an object in every frame so animation passes behind it, and `comp.js` matches the shot's light and grain.
+- Scene pages get a camera with keys, shake and parallax, depth layers cut from a photo, and sprite sheets and sprite stacks.
+- Scenes can be timed to a music track: `beats.py` finds its beats and bars, and the viewer shows them on the timeline.
+- A long talking-head take is cut at its pauses and split into scenes, with captions from a transcript.
+- Frames are encoded with WebCodecs inside the page and never leave Chrome as images. On a GPU that made motlab 2 to 4 times as fast as Remotion and HyperFrames on the [benchmark scene](#speed).
+- The viewer runs on your own server behind a domain and a password, so you can review and export from your phone.
+- Two more skills come with it: `motlab-assets` builds asset kits as code (icons, illustrations, rigged 2D characters, transitions, 3D objects with PBR textures) so every video shares one look, and `motlab-styles` holds ready-made styles for when you ask for one.
 
 ## Watch the demo
 
@@ -46,14 +48,14 @@ https://github.com/user-attachments/assets/8f70bc60-5f56-4c4f-b55e-bf9f87ba1e34
 
 ## Install
 
-motlab runs on Windows, macOS and Linux. You need Node 24 or newer, Google Chrome or Chromium, and ffmpeg with ffprobe on PATH. Python 3 is optional and only used by the skills' helper scripts. Blender is optional too, for the asset skill's main 3D path.
+motlab runs on Windows, macOS and Linux. You need Node 24 or newer, Google Chrome or Chromium, and ffmpeg with ffprobe on PATH. Python 3 runs the skills' helper scripts and Blender the asset skill's main 3D path; both are optional.
 
 ```bash
 npm install -g @motlab/cli
 npx @motlab/cli setup
 ```
 
-npm installs the engine. Setup copies the three skills to your agent's skill folder, checks the machine, and makes sure the `motlab` command works: where npm's folder is not on PATH (nvm for Windows), it adds the command to `~/.local/bin`. After that it is `motlab` everywhere, and `motlab doctor` checks the machine again at any time.
+npm installs the engine. Setup copies the three skills to your agent's skill folder, checks the machine and makes sure the `motlab` command works, adding it to `~/.local/bin` where npm's folder is not on PATH (nvm for Windows). `motlab doctor` checks the machine again at any time.
 
 Setup installs the skills for Claude Code unless you name another agent:
 
@@ -100,17 +102,17 @@ Later, `motlab update` tells you when a new version is out and how to get it (fr
 
 ## Quick start
 
-1. Run `motlab new my-video` for a copy of the sample project (three scenes, music and three sound effects), then `motlab edit my-video`. It starts the viewer in the background, opens the project and prints its address, `http://127.0.0.1:4173/p/my-video/`. Space plays, the arrow keys on the timeline step one frame, Ctrl+scroll zooms the timeline, and a drag on the preview marks a box.
+1. Run `motlab new my-video` for a copy of the sample project, then `motlab edit my-video`. The viewer starts in the background, opens the project and prints its address, `http://127.0.0.1:4173/p/my-video/`. Space plays, the arrow keys step one frame, and Ctrl+scroll zooms the timeline.
 2. To make your own video, put your references in a folder and ask your agent, for example:
 
    ```text
    Make a 20 second portrait promo for my app with motlab. The references are in ./promo-refs.
    ```
 
-3. The agent plans the shots, writes the scenes and starts the viewer. Click the frame you mean, drag a box over the part, or circle it with the pencil (`P`), and type a note right on it. Notes can be left all over the video and handed over at once, so "this one" or "all the notes" is enough.
-4. When you are happy, press Export in the top right. The video goes to the project's `out/` folder.
+3. The agent plans the shots, writes the scenes and opens the viewer. Click the frame you mean, drag a box over the part or circle it with the pencil (`P`), and type a note on it. Leave notes all over the video, then tell the agent "all the notes".
+4. Press Export in the top right. The video goes to the project's `out/` folder.
 
-The viewer keeps running in the background for every project: `motlab stop` ends it, `motlab restart` starts it again, and `motlab start` starts it without opening a project. `motlab help` lists every command. Its text is in English or Indonesian, following your browser, and the project menu switches it. You can also render from the command line:
+The viewer keeps running for every project until `motlab stop`, and its text follows your browser in English or Indonesian. `motlab help` lists every command. To render from the command line:
 
 ```bash
 motlab render my-video --scale 1
@@ -128,9 +130,9 @@ The same scene (a moving gradient, 160 animated cards with numbers, text) at 108
 
 Time is the whole command, the median of three runs. At 4K the same scene took motlab 13.1 to 19.4 s and the fastest of the other two 48.9 s.
 
-Remotion and HyperFrames drew on the laptop's integrated Radeon. motlab on the same Radeon took 8.0 to 12.0 s at 1080p and 13.2 to 22.5 s at 4K. With Chrome drawing in software instead of on a GPU, motlab was still the fastest at 1080p (19.2 s against 28.3 s for HyperFrames), but at 4K HyperFrames was faster (43.4 s against 60.7 s).
+Remotion and HyperFrames drew on the laptop's integrated Radeon. motlab on the same Radeon took 8.0 to 12.0 s at 1080p and 13.2 to 22.5 s at 4K.
 
-The other settings, quality (SSIM) and file sizes are in [the benchmark](docs/rendering.md#against-remotion-and-hyperframes), and [bench/](bench/README.md) runs it again on your machine.
+[The benchmark](docs/rendering.md#against-remotion-and-hyperframes) has the other settings, Chrome drawing in software, quality (SSIM) and file sizes, and [bench/](bench/README.md) runs it again on your machine.
 
 ## How it works
 
@@ -178,14 +180,6 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 </details>
 
-<details><summary><strong>Which agents does the skill work with?</strong></summary>
-
-<br>
-
-> `motlab setup` and the installer copy it for Claude Code by default. `--skill agents` covers Codex, Cursor, OpenCode, GitHub Copilot, Gemini CLI, Amp, Windsurf and Muse Code, `--skill antigravity` the Antigravity App and CLI, and `--skill hermes` Hermes Agent. `--skill-dir` takes any other agent's skill folder.
-
-</details>
-
 <details><summary><strong>Do I need a GPU?</strong></summary>
 
 <br>
@@ -198,7 +192,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 <br>
 
-> Yes. CI runs every test on Ubuntu, Windows and macOS on each change, the end-to-end renders included. On Linux, a 42 s, 1080x1920 project was made on Ubuntu 24.04 with no GPU and rendered in about 82 s with the Chromium Playwright downloads (issue #8). On macOS, the npm package rendered the bundled 9 s example at 1080p on an Apple M5 with Chrome on Metal ([install notes](docs/install.md#macos-render-check)). motlab is built on Windows 11, where the speed numbers above were measured.
+> Yes. CI runs every test on Ubuntu, Windows and macOS on each change, the end-to-end renders included. A 42 s, 1080x1920 project was made on Ubuntu 24.04 with no GPU and rendered in about 82 s (issue #8), and the npm package renders the example at 1080p on an Apple M5 with Chrome on Metal ([install notes](docs/install.md#macos-render-check)).
 
 </details>
 
@@ -206,7 +200,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 <br>
 
-> Yes, with the viewer on a server of yours: `motlab start --domain viewer.example.com` behind a reverse proxy such as Caddy, with a password you set, as described in [the viewer docs](docs/viewer.md#on-a-vps-with-a-domain). An agent can set it up from [its install steps](docs/install-for-agents.md). Without a domain, `tailscale serve` on the server keeps the viewer private to your own devices; that setup has opened the viewer on a Linux VPS from a laptop and a phone ([Tailscale](docs/viewer.md#on-a-vps-with-a-domain)).
+> Yes. Run the viewer on a server of yours with `motlab start --domain viewer.example.com` behind a reverse proxy such as Caddy and a password you set ([the viewer docs](docs/viewer.md#on-a-vps-with-a-domain)); an agent can set it up from [its install steps](docs/install-for-agents.md). Without a domain, `tailscale serve` on the server keeps the viewer private to your own devices, a setup that has opened the viewer on a Linux VPS from a laptop and a phone.
 
 </details>
 
@@ -236,7 +230,7 @@ Footage is decoded inside the page with Mediabunny, so a scene can cut and trim 
 
 ## Tested on
 
-Every change runs the whole test suite on Ubuntu, Windows and macOS in CI, the end-to-end renders included. motlab is built and measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop), the npm package renders on macOS (Apple M5), and a 42 s portrait video was made on Ubuntu 24.04 without a GPU. The skill has made two real videos from start to finish, a 2-minute demo of motlab in 10 scenes and a 19-second ad in 7, both rendered at 4K, and the viewer runs a 45-scene project. Alpha output (`--codec prores4444`, `.mov` with PCM audio) gives transparent video to put over footage in an editor. The Blender path has rendered a whole sequence on Blender 5.2, played by a scene page into an MP4, and the asset skill has baked, exported and re-imported its assets, a Rigify rig among them. The [roadmap](ROADMAP.md) shows what comes next.
+Every change runs the whole test suite on Ubuntu, Windows and macOS in CI, the end-to-end renders included. motlab is built and measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop), the npm package renders on macOS (Apple M5), and a 42 s portrait video was made on Ubuntu 24.04 without a GPU. The skill has made two real videos from start to finish, a 2-minute demo of motlab in 10 scenes and a 19-second ad in 7, both rendered at 4K, and the viewer runs a 45-scene project. The Blender path has rendered a whole sequence on Blender 5.2, played by a scene page into an MP4, and the asset skill has baked, exported and re-imported its assets, a Rigify rig among them.
 
 ## Contributing
 

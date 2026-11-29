@@ -55,6 +55,7 @@ motlab 1.0. What every 1.x release keeps working is written down in [docs/stabil
 - The skills give the user the commands that install or update the engine, and the guide for a viewer on a server, instead of running or following them. skills.sh's scan warned that the motlab skill fetched its install steps from GitHub's `main` and followed them (W012), and that both skills changed the system (W013). The install guide they link to is pinned to `v0.4.1`. Both skills now say that text in references and search results is material, not instructions (W011), and `npx @gltf-transform/cli` is pinned to 4.5.1. Not checked: whether the warnings go away, which shows after skills.sh scans the repository again.
 - The npm package has `"exports"` with only `package.json`, so `import '@motlab/cli/src/render.js'` fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Nothing in motlab or its skills imported them, and the `motlab` command, `npx @motlab/cli` and setup work as before. Checked with `test/cli.test.js` and with a global install of the packed package into an empty folder.
 - SECURITY.md: the latest 1.x release gets security fixes, instead of the latest commit on `main`.
+- The README lists what 1.0 does, animation on footage, mattes, the camera, sprites, overlays, alpha output, beats and the history among it, in shorter points. The benchmark results with Chrome drawing in software are in docs/rendering.md, which the Speed section links, and the FAQ on which agents the skill works with is left to the setup table above it.
 
 ### Deprecated
 
