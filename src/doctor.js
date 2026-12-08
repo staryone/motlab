@@ -31,7 +31,7 @@ export function checks() {
   out.push({ name: 'Node.js 24 or newer', ok: major >= 24, detail: process.version, fix: 'install Node 24 from https://nodejs.org or with nvm' });
 
   let chrome = null; try { chrome = findChrome(); } catch {}
-  out.push({ name: 'Google Chrome or Chromium', ok: !!chrome, detail: chrome || 'not found', fix: `${hint.chrome}\n        or set CHROME=/path/to/chrome` });
+  out.push({ name: 'Chrome, Edge, Brave or Chromium', ok: !!chrome, detail: chrome || 'not found', fix: `${hint.chrome}\n        or set CHROME=/path/to/browser` });
 
   for (const tool of ['ffmpeg', 'ffprobe']) {
     const v = firstLine(run(tool, ['-version']));

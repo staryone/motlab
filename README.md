@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/8f70bc60-5f56-4c4f-b55e-bf9f87ba1e34
 
 ## Install
 
-motlab runs on Windows, macOS and Linux. You need Node 24 or newer, Google Chrome or Chromium, and ffmpeg with ffprobe on PATH. Python 3 runs the skills' helper scripts and Blender the asset skill's main 3D path; both are optional.
+motlab runs on Windows, macOS and Linux. You need Node 24 or newer, a Chromium-based browser (Chrome, Chromium, Microsoft Edge or Brave), and ffmpeg with ffprobe on PATH. Python 3 runs the skills' helper scripts and Blender the asset skill's main 3D path; both are optional.
 
 ```bash
 npm install -g @motlab/cli

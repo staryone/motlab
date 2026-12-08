@@ -42,8 +42,8 @@ This skill drives the motlab engine, a command-line tool, and can do nothing wit
 - **It prints a version.** Run `motlab --help` once: it lists the commands and prints the engine folder (its README,
   the `example/` project and `src/page/footage.js`).
 - **`motlab` is not found.** The skill may have been installed on its own, for example with
-  `npx skills add staryone/motlab`. Tell the user that it needs the engine, which needs Node 24 or newer, Google Chrome
-  or Chromium, and ffmpeg, and give them the two commands to run in their own terminal: `npm install -g @motlab/cli`,
+  `npx skills add staryone/motlab`. Tell the user that it needs the engine, which needs Node 24 or newer, a Chromium-based
+  browser (Chrome, Chromium, Edge or Brave), and ffmpeg, and give them the two commands to run in their own terminal: `npm install -g @motlab/cli`,
   then `npx @motlab/cli setup --skill none` (the skills are already here, so setup adds only the command and checks
   the machine). From a clone, the folder with `install.js`, it is `node install.js --skill none` there. When they say
   it is done, run `motlab --version` again, and go through what `motlab doctor` marks FAIL with them. If npm is missing
@@ -329,7 +329,7 @@ Before the video is shared, settle these with the user:
 ## Setup
 
 Needs the motlab engine (see "The engine"), Node 24 or newer, Python 3 with Pillow, numpy and scipy,
-ffmpeg and ffprobe on PATH, and Google Chrome (set `CHROME` if it isn't found). Blender only for the Blender approach.
+ffmpeg and ffprobe on PATH, and a Chromium-based browser such as Chrome, Edge, Brave or Chromium (set `CHROME` if it isn't found). Blender only for the Blender approach.
 Commands in this skill say `python3`; on Windows use `python`. Check these first, and tell the user what is missing
 and how to install it before you start.
 

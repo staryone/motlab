@@ -148,7 +148,7 @@ traffic or wind chimes over the dog. Not tried: WebGPU, macOS and Windows, and s
 | `--only` | Re-render only these scenes (1-based, comma separated), for example `--only 3` or `--only 3,5`, and reuse the cached parts of the rest. The transitions touching a re-rendered scene are re-rendered too. The cache holds the last render's parts, so pass the same `--scale` as that render. Only for `render`, see [Rendering a project](projects.md#rendering-a-project) |
 | `--parallel` | How many scenes and transitions `render` renders at once, each in a tab of its own; the Chrome processes are reused across parts. Default 3, or fewer on a machine with under 12 CPU threads or 3 GB of free memory. 1 renders them one after another. See [Rendering a project](projects.md#rendering-a-project) |
 | `--root` | Folder to serve. Default is the nearest folder above the page with a `project.json`, else the page's folder |
-| `--chrome` | Path to Chrome. Default: found automatically, or the `CHROME` environment variable |
+| `--chrome` | Path to a Chromium-based browser (Chrome, Chromium, Edge, Brave, etc.). Default: found automatically, or the `CHROME` environment variable |
 | `--format` | `png` or `jpg`, for `stills` |
 
 `--gpu` is accepted and ignored, so older commands that pass it keep working. Chrome runs with `--enable-gpu --force_high_performance_gpu --enable-unsafe-swiftshader` (set `MOTLAB_GPU=default` to leave out `--force_high_performance_gpu` and stay on the default/integrated GPU); the last lets WebGL fall back to software where there is no GPU. When motlab runs as root, as in a container or on a VPS logged in as root, Chrome also gets `--no-sandbox`, because Chrome refuses to start as root without it; motlab only opens the user's own pages.
@@ -157,7 +157,7 @@ traffic or wind chimes over the dog. Not tried: WebGPU, macOS and Windows, and s
 
 | Variable | Meaning |
 |---|---|
-| `CHROME` | Path to Chrome or Chromium |
+| `CHROME` | Path to a Chromium-based browser (Chrome, Chromium, Edge, Brave, etc.) |
 | `MOTLAB_GPU` | Set to `default` to leave out `--force_high_performance_gpu` so headless Chrome uses its default (integrated) GPU. Useful on dual-GPU laptops whose discrete GPU has no hardware video encoder |
 | `MOTLAB_VIEWER_PASSWORD` | The viewer's password with `motlab start --domain` or `motlab restart` on a domain, at least 12 characters. See [On a VPS with a domain](viewer.md#on-a-vps-with-a-domain) |
 | `MOTLAB_CACHE_DIR` | Where the encoder timings, the cached scene parts and the depth, matte and sound models are saved. Default `%LOCALAPPDATA%\motlab` on Windows, `~/.cache/motlab` elsewhere |

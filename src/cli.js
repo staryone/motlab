@@ -84,7 +84,7 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
   --parallel  render this many scenes and transitions at once, each in its own Chrome (render only; default 3, or
               fewer with under 12 CPU threads or 3 GB of free memory)
   --root      folder to serve (default: the nearest folder above the page with a project.json, else the page's folder)
-  --chrome    path to Chrome (default: autodetect, or the CHROME environment variable)
+  --chrome    path to Chrome, Edge, Brave or Chromium (default: autodetect, or the CHROME environment variable)
 
 Chrome runs with --enable-gpu --force_high_performance_gpu --enable-unsafe-swiftshader (set MOTLAB_GPU=default to leave out --force_high_performance_gpu), plus --no-sandbox when running as root (--gpu is deprecated: older commands that pass it
 keep working with a warning, until 2.0). Needs ffmpeg and ffprobe on PATH.

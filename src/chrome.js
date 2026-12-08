@@ -4,13 +4,40 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const CANDIDATES = [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-];
+// Default executable paths for Chromium-based browsers, in preference order:
+// Google Chrome, Chromium, Microsoft Edge, then Brave. Other Chromium builds work via --chrome or CHROME.
+export function chromeCandidates(platform = process.platform, env = process.env) {
+  if (platform === 'win32') {
+    const local = (env.LOCALAPPDATA || (env === process.env ? join(homedir(), 'AppData', 'Local') : '')).replaceAll('\\', '/').replace(/\/+$/, '');
+    const user = rel => (local ? `${local}/${rel}` : null);
+    return [
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+      user('Google/Chrome/Application/chrome.exe'),
+      user('Chromium/Application/chrome.exe'),
+      'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+      'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+      user('Microsoft/Edge/Application/msedge.exe'),
+      'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',
+      'C:/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe',
+      user('BraveSoftware/Brave-Browser/Application/brave.exe'),
+    ].filter(Boolean);
+  }
+  if (platform === 'darwin') {
+    return [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    ];
+  }
+  return [
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable',
+    '/usr/bin/brave-browser', '/usr/bin/brave',
+  ];
+}
 
 // Playwright downloads Chrome for Testing into chromium-<revision> folders in its own cache (or PLAYWRIGHT_BROWSERS_PATH),
 // so a machine set up for Playwright has a Chrome without a system install. Folder and file names are the ones in
@@ -43,9 +70,9 @@ export function playwrightChrome(dir = playwrightDir(), platform = `${process.pl
     .map(m => join(dir, m[0], ...exe)).find(p => existsSync(p)) ?? null;
 }
 
-export function findChrome(explicit) {
-  const path = explicit || process.env.CHROME || CANDIDATES.find(p => existsSync(p)) || playwrightChrome();
-  if (!path || !existsSync(path)) throw new Error("Chrome not found (also looked for Playwright's Chromium). Pass --chrome <path> or set CHROME=/path/to/chrome");
+export function findChrome(explicit, { env = process.env, platform = process.platform, exists = existsSync, playwright = () => playwrightChrome() } = {}) {
+  const path = explicit || env.CHROME || chromeCandidates(platform, env).find(p => exists(p)) || playwright();
+  if (!path || !exists(path)) throw new Error("No Chromium-based browser found (looked for Chrome, Chromium, Edge, Brave and Playwright's Chromium). Pass --chrome <path> or set CHROME=/path/to/browser");
   return path;
 }
 

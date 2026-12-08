@@ -6,6 +6,7 @@ Changes are listed by release, newest first. The sections dated before 0.1.0 rec
 
 ### Added
 
+- Auto-detection of Chromium-based browsers beyond Google Chrome and Chromium: when neither is installed, `findChrome` now checks Microsoft Edge and Brave on Windows (`Program Files`, `Program Files (x86)` and `%LOCALAPPDATA%`), macOS (`/Applications`) and Linux (`/usr/bin`), plus per-user Windows installs of Chrome and Chromium (`%LOCALAPPDATA%`) and `/usr/bin/google-chrome-stable`, before falling back to Playwright's Chromium (issue #79). Explicit `--chrome` and `CHROME` keep precedence and fail when missing. Measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop) with Microsoft Edge 158.0.4370.61 (`CHROME` set to `msedge.exe`): `test/render.test.js` passed all 24 tests, and `motlab render example --scale 1` (1080p, 3 scenes, 270 frames, 9.0 s, H.264 hardware QP 18) finished in 8.4 s with the first encoder probe and 7.1 s cached. Checked with `test/chrome.test.js` for all OS candidate lists and priority order. Not tested: Brave, Edge on macOS or Linux, and per-user Windows installs.
 - `motlab sfx <sounds or folders> --want "a coin dropped on a table" --not "keys jangling"` says whether each sound is
   the one asked for (`match`, `unsure` or `no`, best first), so a search result named "coin" that is really keys or a
   music loop stays out of the video. *Experimental.* It runs LAION CLAP (HTSAT unfused, Apache 2.0; about 310 MB with

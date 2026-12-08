@@ -1,12 +1,12 @@
 // Chrome's launch flags: --no-sandbox is added when, and only when, motlab
-// runs as root, because Chrome refuses to start as root without it. And the
-// Chromium that Playwright downloads is found when there is no system Chrome.
+// runs as root, because Chrome refuses to start as root without it. And
+// findChrome checks Chrome, Chromium, Edge, Brave and Playwright's Chromium in order.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { GPU_FLAGS, SANDBOX_FLAGS, gpuFlags, playwrightChrome } from '../src/chrome.js';
+import { GPU_FLAGS, SANDBOX_FLAGS, chromeCandidates, findChrome, gpuFlags, playwrightChrome } from '../src/chrome.js';
 
 test('--no-sandbox is passed exactly when running as root', () => {
   const root = typeof process.getuid === 'function' && process.getuid() === 0;
@@ -39,4 +39,42 @@ test("Playwright's newest Chromium is found, by revision number, and only where 
     assert.equal(playwrightChrome(join(dir, 'missing'), 'linux-x64'), null);
     assert.equal(playwrightChrome(dir, 'freebsd-x64'), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('findChrome checks Chrome, Chromium, Edge, Brave, then Playwright on each OS, and respects explicit overrides', () => {
+  const from = (present, opts = {}) => {
+    const set = new Set(present);
+    return findChrome(opts.explicit, { env: opts.env || {}, platform: opts.platform || 'win32', exists: p => set.has(p), playwright: () => opts.pw ?? null });
+  };
+
+  // Windows: Edge is found when Chrome is absent; Chrome still wins over Edge; per-user LOCALAPPDATA paths work
+  const winEnv = { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local\\' };
+  const chromeSys = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+  const chromeUser = 'C:/Users/me/AppData/Local/Google/Chrome/Application/chrome.exe';
+  const chromiumUser = 'C:/Users/me/AppData/Local/Chromium/Application/chrome.exe';
+  const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+  const brave = 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe';
+  const pw = 'C:/Users/me/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe';
+  assert.equal(from([chromeSys, edge, brave, pw], { env: winEnv, pw }), chromeSys);
+  assert.equal(from([chromeUser, edge, brave], { env: winEnv }), chromeUser);
+  assert.equal(from([chromiumUser, edge], { env: winEnv }), chromiumUser);
+  assert.equal(from([edge, brave, pw], { env: winEnv, pw }), edge);
+  assert.equal(from([brave, pw], { env: winEnv, pw }), brave);
+  assert.equal(from([pw], { env: winEnv, pw }), pw);
+
+  // macOS and Linux: Edge and Brave are found after Chrome and Chromium
+  assert.equal(from(['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'], { platform: 'darwin' }),
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge');
+  assert.equal(from(['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'], { platform: 'darwin' }),
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser');
+  assert.equal(from(['/usr/bin/microsoft-edge', '/usr/bin/brave-browser'], { platform: 'linux' }), '/usr/bin/microsoft-edge');
+  assert.equal(from(['/usr/bin/brave-browser'], { platform: 'linux' }), '/usr/bin/brave-browser');
+  assert.ok(chromeCandidates('linux').includes('/usr/bin/google-chrome-stable'));
+
+  // Explicit --chrome and CHROME take precedence and fail instead of falling back when missing
+  assert.equal(from(['/custom/browser', chromeSys], { explicit: '/custom/browser', env: { CHROME: edge } }), '/custom/browser');
+  assert.equal(from([edge, chromeSys], { env: { CHROME: edge } }), edge);
+  assert.throws(() => from([edge], { explicit: '/missing/browser' }), /No Chromium-based browser found/);
+  assert.throws(() => from([edge], { env: { CHROME: '/missing/browser' } }), /No Chromium-based browser found/);
+  assert.throws(() => from([], { platform: 'linux' }), /No Chromium-based browser found/);
 });

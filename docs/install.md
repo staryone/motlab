@@ -7,7 +7,7 @@ motlab has two parts: the engine (the `motlab` command, the viewer and the rende
 | Tool | Why | Check |
 |---|---|---|
 | Node.js 24 or newer | runs the engine | `node --version` |
-| Google Chrome or Chromium | draws and encodes the frames | found on its default path or in Playwright's browser folder, or set `CHROME` to it |
+| Chrome, Edge, Brave or Chromium | draws and encodes the frames | found on its default path or in Playwright's browser folder, or set `CHROME` to it |
 | ffmpeg and ffprobe | join the parts, add audio, check the output | `ffmpeg -version` |
 | Python 3, optional | the skills' helper scripts | `python --version` |
 | Blender 4.2 or newer, optional | the main 3D path of `motlab-assets` (FBX, baked textures, Cycles stills) | `blender --version` |
@@ -27,7 +27,7 @@ Google Chrome on Debian or Ubuntu (x64), the command `motlab doctor` prints when
 wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt install -y ./google-chrome-stable_current_amd64.deb
 ```
 
-A machine set up for Playwright needs no other Chrome. When no system Chrome is found, motlab uses the newest Chromium that `npx playwright install chromium` put in Playwright's folder: `~/.cache/ms-playwright` on Linux, `~/Library/Caches/ms-playwright` on macOS, `%LOCALAPPDATA%\ms-playwright` on Windows, or `PLAYWRIGHT_BROWSERS_PATH` when it is set. For a Chrome anywhere else, set `CHROME` to it.
+A machine set up for Playwright needs no other browser. When no system Chrome, Chromium, Microsoft Edge or Brave is found, motlab uses the newest Chromium that `npx playwright install chromium` put in Playwright's folder: `~/.cache/ms-playwright` on Linux, `~/Library/Caches/ms-playwright` on macOS, `%LOCALAPPDATA%\ms-playwright` on Windows, or `PLAYWRIGHT_BROWSERS_PATH` when it is set. For another Chromium-based browser or a custom path, set `CHROME` to it.
 
 The skill's scripts need numpy, scipy and Pillow. From the engine folder (`motlab --help` prints it; `motlab doctor` prints this command with the full path when they are missing):
 
@@ -206,11 +206,11 @@ It checks Node, Chrome, ffmpeg, ffprobe, the npm packages, and (as warnings) Pyt
 
 Windows
 
-- Chrome is found in `Program Files` and `Program Files (x86)`, then in Playwright's folder. Set `CHROME` for any other path.
+- Chrome, Chromium, Microsoft Edge and Brave are found in `Program Files`, `Program Files (x86)` and `%LOCALAPPDATA%` (in that order), then in Playwright's folder. Set `CHROME` for any other path.
 - On a laptop with two GPUs, headless Chrome draws on the integrated one unless told otherwise. motlab passes `--force_high_performance_gpu` by default (set `MOTLAB_GPU=default` to leave it out, e.g. when the discrete GPU has no hardware video encoder), and each render prints the GPU it got.
 - Python is usually `python`, not `python3`.
 
 macOS and Linux
 
-- The code has the macOS and Linux Chrome paths and uses ANGLE on Metal on macOS. On Linux, CI runs the tests and their end-to-end renders on an Ubuntu runner with Google Chrome and the distribution's ffmpeg. A real video has been made there now: a 42 s, 1080x1920 project on Ubuntu 24.04 with no GPU, rendered in about 82 s with the Chromium Playwright downloads (`CHROME` set to `~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`), and an install from a clone with `install.js` worked too (issue #8). An install from the npm registry on Linux has not been tried. For macOS, see the [Apple M5 render check](#macos-render-check).
+- The code checks the default macOS and Linux paths for Chrome, Chromium, Microsoft Edge and Brave, and uses ANGLE on Metal on macOS. On Linux, CI runs the tests and their end-to-end renders on an Ubuntu runner with Google Chrome and the distribution's ffmpeg. A real video has been made there now: a 42 s, 1080x1920 project on Ubuntu 24.04 with no GPU, rendered in about 82 s with the Chromium Playwright downloads (`CHROME` set to `~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`), and an install from a clone with `install.js` worked too (issue #8). An install from the npm registry on Linux has not been tried. For macOS, see the [Apple M5 render check](#macos-render-check).
 - A machine without a GPU renders through Chrome's software drawing and software H.264 encoder, only slower: the Linux render above took about 82 s for 42 s of video at 1080x1920, and on the Windows test laptop with Chrome drawing on SwiftShader, the benchmark scene took 2.8 times as long at 1080p and 4.5 times at 4K ([rendering](rendering.md#without-a-gpu)). No 3D (WebGL) scene has been rendered on a machine without a GPU yet.
