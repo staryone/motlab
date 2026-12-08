@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (retro CRT & ASCII)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #050806; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical retro CRT, ASCII character grid & beveled OS window starter.
+import { ease, prog } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.0;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const RAMP = ' .:-=+*#%@';
+const COLS = 80, ROWS = 27, CW = W / COLS, CH = H / ROWS;
+
+function drawBevelWindow(x, y, w, h, title, bodyLines, k) {
+  if (k <= 0) return;
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2); ctx.scale(0.92 + 0.08 * k, 0.92 + 0.08 * k); ctx.translate(-w / 2, -h / 2);
+  ctx.fillStyle = '#020403'; ctx.fillRect(10, 10, w, h);
+  ctx.fillStyle = '#c0c0c0'; ctx.fillRect(0, 0, w, h);
+  // Classic Win98 crisp 3D bevel (no blur)
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, 4); ctx.fillRect(0, 0, 4, h);
+  ctx.fillStyle = '#404040'; ctx.fillRect(0, h - 4, w, 4); ctx.fillRect(w - 4, 0, 4, h);
+  ctx.fillStyle = '#000080'; ctx.fillRect(8, 8, w - 16, 46);
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 26px ui-monospace, monospace'; ctx.textBaseline = 'middle';
+  ctx.fillText(title, 22, 31);
+  ctx.fillStyle = '#0b1014'; ctx.fillRect(14, 66, w - 28, h - 80);
+  ctx.fillStyle = '#4ade80'; ctx.font = '600 28px ui-monospace, monospace';
+  bodyLines.forEach((line, i) => ctx.fillText(line, 34, 114 + i * 44));
+  ctx.restore();
+}
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = '#060c08'; ctx.fillRect(0, 0, W, H);
+
+  // Crisp monospace ASCII wave grid
+  const stepT = Math.floor(t * 15) / 15;
+  ctx.font = '700 26px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const v = Math.sin(c * 0.16 + stepT * 2.4) * Math.cos(r * 0.24 - stepT * 1.6);
+      const idx = Math.max(0, Math.min(RAMP.length - 1, Math.floor((v * 0.5 + 0.5) * RAMP.length)));
+      if (idx === 0) continue;
+      ctx.fillStyle = `rgba(52, 235, 116, ${0.12 + idx * 0.05})`;
+      ctx.fillText(RAMP[idx], c * CW + CW / 2, r * CH + CH / 2);
+    }
+  }
+
+  // Retro beveled terminal window popping in stepped
+  const wk = ease.outExpo(prog(t, 0.15, 0.55));
+  const typed = Math.floor(prog(t, 0.55, 2.2) * 28);
+  const cmd = '$ motlab styles search retro'.slice(0, typed) + (Math.floor(t * 3) % 2 ? '_' : '');
+  ctx.textAlign = 'left';
+  drawBevelWindow(440, 290, 1040, 480, 'MOTLAB_CRT.EXE', [cmd, t > 2.2 ? '-> 530 pixel, CRT & ASCII styles ready.' : '', t > 2.6 ? '-> grid locked. scanlines active.' : ''], wk);
+
+  // CRT horizontal scanlines + subtle vignette
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+  for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 2);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, W * 0.65);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'window', t: 0.15 }, { name: 'output', t: 2.2 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>

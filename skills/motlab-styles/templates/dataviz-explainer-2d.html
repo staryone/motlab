@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (math, dataviz & diagrams)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1117; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical 3Blue1Brown math grid, animated bar chart & rolling KPI odometer starter.
+import { ease, lerp, prog, stagger } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.2;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const BARS = [
+  { label: '2023', value: 42, color: '#334155' },
+  { label: '2024', value: 68, color: '#334155' },
+  { label: '2025', value: 89, color: '#58a6ff' },
+  { label: '2026', value: 124, color: '#facc15' },
+];
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = '#0d1117'; ctx.fillRect(0, 0, W, H);
+
+  // Subtle Manim coordinate grid
+  ctx.strokeStyle = 'rgba(88, 166, 255, 0.08)'; ctx.lineWidth = 1.5;
+  for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // Progressive parametric wave (Manim-style stroke reveal)
+  const curveK = ease.outCubic(prog(t, 0.15, 1.4));
+  ctx.strokeStyle = '#58c4dd'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  const maxX = 120 + 740 * curveK;
+  for (let x = 120; x <= maxX; x += 6) {
+    const u = (x - 120) / 740;
+    const y = 620 - Math.sin(u * Math.PI * 2.5) * 160 - u * 120;
+    x === 120 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Rolling KPI metric (NumberFlow-style tabular counter)
+  const kpiVal = Math.round(lerp(0, 4897, ease.outExpo(prog(t, 0.1, 1.5))));
+  ctx.fillStyle = '#58c4dd'; ctx.font = '700 28px ui-monospace, monospace'; ctx.fillText('VERIFIED STYLES', 120, 175);
+  ctx.fillStyle = '#f0f6fc'; ctx.font = '800 112px ui-monospace, monospace'; ctx.fillText(kpiVal.toLocaleString(), 120, 290);
+
+  // Direct-labelled animated bars on right half
+  const baseY = 860;
+  ctx.strokeStyle = 'rgba(240, 246, 252, 0.25)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(1040, baseY); ctx.lineTo(1780, baseY); ctx.stroke();
+  BARS.forEach((b, i) => {
+    const k = ease.outExpo(prog(t, stagger(i, 0.12, 0.45), stagger(i, 0.12, 0.45) + 0.7));
+    const bh = (b.value / 130) * 520 * k, bx = 1080 + i * 170;
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.roundRect(bx, baseY - bh, 112, bh, [14, 14, 0, 0]); ctx.fill();
+    ctx.fillStyle = '#f0f6fc'; ctx.textAlign = 'center';
+    ctx.font = '700 30px ui-monospace, monospace'; ctx.fillText(String(Math.round(b.value * k)), bx + 56, baseY - bh - 18);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '600 28px system-ui, sans-serif'; ctx.fillText(b.label, bx + 56, baseY + 42);
+  });
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'curve', t: 0.15 }, { name: 'bars', t: 0.45 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>

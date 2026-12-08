@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-08",
+  "totalStyles": 4897,
+  "totalSourceRepos": 174,
+  "slots": {
+    "full": "Complete end-to-end look covering surface, structure, motion, type and finish (can still be overridden per slot).",
+    "surface": "Visual rendering medium, palette, texture, lighting and shading (pick 1 dominant surface per scene).",
+    "structure": "Shot plan, beat pacing, framing, safe zones and narrative flow.",
+    "motion": "Easing curves, spring physics, stagger choreography and camera behaviour.",
+    "type": "Headline reveals, kinetic typography, captions, code blocks and handwriting.",
+    "fx": "Animated backdrops, particles, transitions, loaders and interactive UI motifs.",
+    "finish": "Post-processing shaders, grain, dithering, CRT scanlines, color grades and audio hits (max 2 stacked)."
+  },
+  "precedence": [
+    "user-references-and-notes",
+    "surface",
+    "structure",
+    "motion",
+    "type",
+    "fx",
+    "finish"
+  ],
+  "counts": {
+    "bySlot": {
+      "full": 7,
+      "structure": 1029,
+      "type": 156,
+      "motion": 449,
+      "finish": 312,
+      "surface": 688,
+      "fx": 2256
+    },
+    "byEngine": {
+      "canvas2d": 3188,
+      "svg": 190,
+      "webgl2": 1362,
+      "threejs": 157
+    },
+    "byLicense": {
+      "MIT": 4590,
+      "Apache-2.0": 256,
+      "BSD-3-Clause": 4,
+      "Zlib": 23,
+      "ISC": 7,
+      "CC0-1.0": 17
+    }
+  },
+  "families": [
+    {
+      "id": "01-video-motion-recipes",
+      "name": "Video-as-Code, Film Looks & Shot Recipes",
+      "summary": "Complete film aesthetics, product launch shot recipes, explainer grammars, B-roll loops, openers and 9:16 social pacing.",
+      "count": 1320,
+      "file": "01-video-motion-recipes.json",
+      "guide": "styles/01-video-motion-recipes.md",
+      "template": "templates/ad-morph-2d.html",
+      "examples": [
+        "ad-morph",
+        "kinetic-reel",
+        "vox-editorial-explainer",
+        "remocn-agent-run",
+        "remocn-chat-gpt",
+        "remocn-claude-chat"
+      ]
+    },
+    {
+      "id": "02-motion-principles",
+      "name": "Motion Grammar, Easing & Choreography",
+      "summary": "Disney 12 principles in numbers, spring physics presets, stagger choreography, FLIP layout morphs and anti-slop timing.",
+      "count": 166,
+      "file": "02-motion-principles.json",
+      "guide": "styles/02-motion-principles.md",
+      "template": "templates/ad-morph-2d.html",
+      "examples": [
+        "mojs-radial-burst",
+        "mojs-shape-swirl",
+        "mojs-concentric-ripple",
+        "anime-grid-stagger-ripple",
+        "spring-snappy-ui",
+        "spring-wobbly-playful"
+      ]
+    },
+    {
+      "id": "03-shaders-transitions",
+      "name": "GLSL Shaders, Scene Transitions & Post-FX",
+      "summary": "Procedural WebGL2 GLSL visual studies, scene transition shaders, blend modes, liquid glass/metal, bloom, glitch and film grading.",
+      "count": 1158,
+      "file": "03-shaders-transitions.json",
+      "guide": "styles/03-shaders-transitions.md",
+      "template": "templates/shader-fx-webgl.html",
+      "examples": [
+        "liquid-glass-refraction",
+        "liquid-metal-chrome-mercury",
+        "film-grain-16mm-organic",
+        "color-grade-teal-orange",
+        "color-grade-kodak-warm",
+        "color-grade-noir-monochrome"
+      ]
+    },
+    {
+      "id": "04-particles-fluid-bg",
+      "name": "Particles, Fluid Simulation & Ambient Backdrops",
+      "summary": "Navier-Stokes fluid swirls, particle bursts, confetti, fireworks, weather, vector fields, blobs and looping 3D WebGL backdrops.",
+      "count": 73,
+      "file": "04-particles-fluid-bg.json",
+      "guide": "styles/04-particles-fluid-bg.md",
+      "template": "templates/particles-fluid-2d.html",
+      "examples": [
+        "webgl-navier-fluid-neon",
+        "canvas-confetti-celebration",
+        "fireworks-gravity-burst",
+        "particle-life-organic-swarm",
+        "fieldplay-vector-flow",
+        "black-hole-accretion-lensing"
+      ]
+    },
+    {
+      "id": "05-pixel-retro-crt-ascii",
+      "name": "Pixel Art, CRT/VHS, PSX, Dithering & ASCII",
+      "summary": "Coarse pixel grids, 244 pixel VFX, Bayer dithering, CRT electron beams, PS1 affine warp, animated ASCII art and retro OS UIs.",
+      "count": 530,
+      "file": "05-pixel-retro-crt-ascii.json",
+      "guide": "styles/05-pixel-retro-crt-ascii.md",
+      "template": "templates/retro-crt-ascii-2d.html",
+      "examples": [
+        "pixel-art",
+        "sprite-stack-fake-3d",
+        "nes-8bit-retro-ui",
+        "win98-retro-desktop",
+        "mac-system7-monochrome",
+        "winxp-luna-glossy"
+      ]
+    },
+    {
+      "id": "06-handdrawn-paper-riso",
+      "name": "Hand-Drawn, Painterly, Paper-Cut & Risograph",
+      "summary": "Sketchy Excalidraw whiteboards, watercolor & ink-wash brushes, Risograph spot-ink overprints, halftone collages and pop-up papercraft.",
+      "count": 113,
+      "file": "06-handdrawn-paper-riso.json",
+      "guide": "styles/06-handdrawn-paper-riso.md",
+      "template": "templates/handdrawn-paper-2d.html",
+      "examples": [
+        "excalidraw-whiteboard-sketch",
+        "rough-hachure-illustration",
+        "risograph-spot-overprint",
+        "mono-ink-halftone-editorial",
+        "popup-papercraft-hinge",
+        "cut-paper-parallax-reel"
+      ]
+    },
+    {
+      "id": "07-kinetic-type-code",
+      "name": "Kinetic Typography, Handwriting & Code Decks",
+      "summary": "Per-word/char reveals, SVG stroke handwriting, syntax code magic-move transitions, editorial deck themes and terminal typing.",
+      "count": 69,
+      "file": "07-kinetic-type-code.json",
+      "guide": "styles/07-kinetic-type-code.md",
+      "template": "templates/kinetic-type-code-2d.html",
+      "examples": [
+        "shiki-code-magic-move",
+        "codehike-spotlight-walkthrough",
+        "tegaki-fluid-handwriting",
+        "smart-ticker-diff-flow",
+        "chalk-neon-pulse-type",
+        "chalk-radar-sweep-type"
+      ]
+    },
+    {
+      "id": "08-stylized-3d-isometric",
+      "name": "Stylized 3D, Isometric, Voxel & Toon/Cel",
+      "summary": "Isometric cutaways, Zdog flat-round pseudo-3D, cel-shaded anime lighting, procedural dioramas, voxels and WebGL materials.",
+      "count": 104,
+      "file": "08-stylized-3d-isometric.json",
+      "guide": "styles/08-stylized-3d-isometric.md",
+      "template": "templates/isometric-3d-2d.html",
+      "examples": [
+        "zdog-flat-round-3d",
+        "isometric-anatomy-cutaway",
+        "isomer-clean-blocks",
+        "obelisk-pixel-isometric",
+        "hairline-isometric-wire",
+        "heerich-voxel-svg"
+      ]
+    },
+    {
+      "id": "09-ui-microinteractions",
+      "name": "Animated UI Components & Micro-Interactions",
+      "summary": "Bento grids, glowing border beams, neo-brutalist cards, magnetic buttons, clip-path wipes, icon morphs and SaaS product UI motion.",
+      "count": 804,
+      "file": "09-ui-microinteractions.json",
+      "guide": "styles/09-ui-microinteractions.md",
+      "template": "templates/ui-bento-motion-2d.html",
+      "examples": [
+        "neobrutalism-bold-blocks",
+        "uxui-liquid-glass-button",
+        "uxui-magnetic-letter-button",
+        "uxui-hold-to-confirm",
+        "uxui-fill-progress-download",
+        "uxui-paper-plane-send"
+      ]
+    },
+    {
+      "id": "10-loaders-loop-motifs",
+      "name": "Loaders, Spinners & Geometric Loop Motifs",
+      "summary": "Seamless looping spinners, pulse rings, wave bars, skeleton shimmers, progress paths and animated weather iconography.",
+      "count": 294,
+      "file": "10-loaders-loop-motifs.json",
+      "guide": "styles/10-loaders-loop-motifs.md",
+      "template": "templates/ui-bento-motion-2d.html",
+      "examples": [
+        "spinkit-plane",
+        "spinkit-chase",
+        "spinkit-bounce",
+        "spinkit-wave",
+        "spinkit-pulse",
+        "spinkit-flow"
+      ]
+    },
+    {
+      "id": "11-dataviz-math-diagrams",
+      "name": "Math Explainers, Animated DataViz & Diagrams",
+      "summary": "3Blue1Brown Manim geometry, editorial diagrams, chart-to-chart morphs, rolling KPI odometers, 3D data globes and tech flowcharts.",
+      "count": 84,
+      "file": "11-dataviz-math-diagrams.json",
+      "guide": "styles/11-dataviz-math-diagrams.md",
+      "template": "templates/dataviz-explainer-2d.html",
+      "examples": [
+        "manim-3b1b-explainer",
+        "motion-canvas-tech-explainer",
+        "number-flow-spring-odometer",
+        "cobe-glowing-dot-globe",
+        "globe-gl-flight-arcs",
+        "vizzu-chart-morph-story"
+      ]
+    },
+    {
+      "id": "12-generative-audio-editorial",
+      "name": "Generative Art, Audio-Reactive & Codrops Editorial",
+      "summary": "Algorithmic Voronoi/noise loops, Milkdrop/waveform/spectrum audio visualizers, and Codrops luxury editorial scroll/hover typography.",
+      "count": 182,
+      "file": "12-generative-audio-editorial.json",
+      "guide": "styles/12-generative-audio-editorial.md",
+      "template": "templates/generative-audio-2d.html",
+      "examples": [
+        "city-roads-generative-map",
+        "siriwave-multi-curve-voice",
+        "wavesurfer-bar-waveform",
+        "cava-vertical-spectrum-eq",
+        "triangula-lowpoly-mosaic",
+        "css-doodle-mandala-grid"
+      ]
+    }
+  ]
+}

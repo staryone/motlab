@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (isometric & stylized 3D)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101522; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical orthographic isometric cutaway & directional 3-face shading starter (offline Canvas 2D).
+import { ease, prog, stagger } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.0;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const COS30 = Math.cos(Math.PI / 6), SIN30 = 0.5;
+const iso = (x, y, z) => [W * 0.52 + (x - y) * COS30, H * 0.62 + (x + y) * SIN30 - z];
+
+function drawPrism(x, y, z, dx, dy, dz, colors) {
+  const [top, left, right] = colors;
+  const p = (ix, iy, iz) => iso(x + ix, y + iy, z + iz);
+  const poly = (pts, fill) => {
+    ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = 'rgba(10, 14, 24, 0.45)'; ctx.lineWidth = 2; ctx.stroke();
+  };
+  poly([p(0, 0, dz), p(dx, 0, dz), p(dx, dy, dz), p(0, dy, dz)], top);
+  poly([p(0, dy, 0), p(dx, dy, 0), p(dx, dy, dz), p(0, dy, dz)], left);
+  poly([p(dx, 0, 0), p(dx, dy, 0), p(dx, dy, dz), p(dx, 0, dz)], right);
+}
+
+const LAYERS = [
+  { z: 0, dz: 56, colors: ['#334155', '#1e293b', '#0f172a'], label: 'Base Engine' },
+  { z: 72, dz: 62, colors: ['#38bdf8', '#0284c7', '#075985'], label: 'Shader Layer' },
+  { z: 150, dz: 52, colors: ['#fb923c', '#ea580c', '#9a3412'], label: 'Style Stack' },
+];
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0f1524'); bg.addColorStop(1, '#192338');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // Subtle isometric reference grid
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.06)'; ctx.lineWidth = 1.5;
+  for (let i = -4; i <= 4; i++) {
+    const a = iso(i * 90, -360, 0), b = iso(i * 90, 360, 0);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    const c = iso(-360, i * 90, 0), d = iso(360, i * 90, 0);
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+  }
+
+  // Exploded cutaway isometric blocks + crisp callout leaders
+  const explode = ease.inOutCubic(prog(t, 1.0, 2.2));
+  LAYERS.forEach((layer, i) => {
+    const k = ease.outExpo(prog(t, stagger(i, 0.14, 0.1), stagger(i, 0.14, 0.1) + 0.6));
+    const lift = layer.z + i * 74 * explode + (1 - k) * -140 + Math.sin(t * 1.8 + i) * 4;
+    ctx.save(); ctx.globalAlpha = k;
+    drawPrism(-130, -130, lift, 260, 260, layer.dz, layer.colors);
+    const [lx, ly] = iso(130, 0, lift + layer.dz / 2);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(lx + 12, ly); ctx.lineTo(lx + 110, ly); ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.font = '700 30px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText(layer.label, lx + 126, ly);
+    ctx.restore();
+  });
+
+  // Left-aligned technical header
+  const hk = ease.outExpo(prog(t, 0.05, 0.55));
+  ctx.fillStyle = '#fb923c'; ctx.font = '700 28px ui-monospace, monospace';
+  ctx.fillText('ISOMETRIC CUTAWAY', 110, 150 + (1 - hk) * 18);
+  ctx.fillStyle = '#f8fafc'; ctx.font = '800 72px system-ui, sans-serif';
+  ctx.fillText('Layered Architecture.', 110, 235 + (1 - hk) * 24);
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'stack', t: 0.1 }, { name: 'explode', t: 1.0 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>

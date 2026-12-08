@@ -46,6 +46,9 @@ building. The look decides which kind; with nothing in the references or the bri
 
 ## 5. Text that can be read
 
+- Keep text minimal and visual-first: put text on screen only when the brief or scene genuinely needs it. Skip
+  decorative subtitles, technical slugs, filler HUD counters or overlapping callouts; when a title or badge is needed,
+  keep it short, bold and cleanly separated from moving subjects.
 - Text stays up long enough to read twice. At 1080p, text from a screen recording stays at least as large as in the
   original.
 - In portrait and square clips, keep text and faces clear of the top and bottom, where the app's own interface sits.
@@ -58,4 +61,5 @@ building. The look decides which kind; with nothing in the references or the bri
 - [ ] Things placed by their visible bounds, measured, not guessed
 - [ ] Assets crisp at 4K where the camera gets close
 - [ ] Beat times in one block, events derived from them
+- [ ] Text is minimal, clearly readable and never clutters the frame or overlaps moving subjects
 - [ ] The chosen look's own rules checked (its checklist, if it is a motlab-styles style)
