@@ -55,6 +55,9 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
                                                      --want lines and against sounds it could be mistaken for, and says
                                                      match, unsure or no, best first. The model (LAION CLAP) is downloaded
                                                      on the first run: about 310 MB with WebGPU (fp16), 160 MB with --cpu
+  motlab styles [families|browse|search|show|pick|compose|stats] [...]
+                                                     browse, search, auto-pick and combine ready-made animation styles
+                                                     from skills/motlab-styles/ (4,800+ permissive open-source styles)
   motlab help                                        this list (also motlab --help or -h)
   motlab version                                     the installed version (also motlab --version or -v)
   motlab doctor                                      check Node, Chrome, ffmpeg, the skill's Python packages and earshot
@@ -124,6 +127,11 @@ export async function main(argv) {
   if (argv[0] === 'setup') {
     const install = fileURLToPath(new URL('../install.js', import.meta.url));
     return spawnSync(process.execPath, [install, '--skills-only', ...argv.slice(1)], { stdio: 'inherit' }).status ?? 1;
+  }
+  // styles hands its subcommands and options to skills/motlab-styles/scripts/styles.mjs.
+  if (argv[0] === 'styles') {
+    const { runStylesCli } = await import('../skills/motlab-styles/scripts/styles.mjs');
+    return runStylesCli(argv.slice(1));
   }
   const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     fps: { type: 'string' }, scale: { type: 'string' }, audio: { type: 'string' }, encoder: { type: 'string' }, codec: { type: 'string' },

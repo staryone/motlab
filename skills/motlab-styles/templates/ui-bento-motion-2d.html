@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (UI bento, beam & loop motif)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #090b10; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical dark SaaS bento grid, border-beam spotlight & geometric loader loop starter.
+import { ease, prog, stagger } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.0;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const CARDS = [
+  { x: 140, y: 240, w: 980, h: 660, tag: 'HERO TILE', title: 'Border-Beam Spotlight', value: '60 fps', active: true },
+  { x: 1152, y: 240, w: 628, h: 314, tag: 'SPRING UI', title: 'Tactile Tap', value: '0.18 s', active: false },
+  { x: 1152, y: 586, w: 628, h: 314, tag: 'LOOP MOTIF', title: 'Harmonic Spinner', value: '12 dots', active: false },
+];
+
+function drawSpinner(cx, cy, r, t) {
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const ang = (i / N) * Math.PI * 2;
+    const wave = 0.5 + 0.5 * Math.sin(t * 5.0 - i * (Math.PI * 2 / N));
+    ctx.fillStyle = `rgba(34, 211, 238, ${0.22 + 0.78 * wave})`;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, 5 + wave * 6, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#f4f6fb'; ctx.font = '800 64px system-ui, sans-serif';
+  ctx.fillText('UI Motion & Bento Systems', 140, 168);
+
+  CARDS.forEach((c, i) => {
+    const k = ease.outExpo(prog(t, stagger(i, 0.10, 0.08), stagger(i, 0.10, 0.08) + 0.45));
+    const press = i === 1 ? 1 - 0.05 * Math.sin(Math.PI * prog(t, 1.8, 2.04)) : 1;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.translate(c.x + c.w / 2, c.y + (1 - k) * 34 + c.h / 2);
+    ctx.scale(press, press);
+    ctx.translate(-c.w / 2, -c.h / 2);
+
+    ctx.fillStyle = '#121724'; ctx.strokeStyle = 'rgba(255,255,255,0.11)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(0, 0, c.w, c.h, 28); ctx.fill(); ctx.stroke();
+
+    // Animated border-beam tracing the active hero tile perimeter
+    if (c.active) {
+      ctx.save();
+      ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 3.5;
+      ctx.setLineDash([280, 2600]); ctx.lineDashOffset = -t * 780;
+      ctx.beginPath(); ctx.roundRect(0, 0, c.w, c.h, 28); ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = '#22d3ee'; ctx.font = '700 24px ui-monospace, monospace'; ctx.fillText(c.tag, 40, 66);
+    ctx.fillStyle = '#f4f6fb'; ctx.font = '700 44px system-ui, sans-serif'; ctx.fillText(c.title, 40, 128);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '700 76px system-ui, sans-serif'; ctx.fillText(c.value, 40, c.h - 56);
+    if (i === 2) drawSpinner(c.w - 110, c.h - 108, 44, t);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'bento', t: 0.08 }, { name: 'tap', t: 1.8 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>

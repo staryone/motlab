@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (hand-drawn, paper & risograph)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #e8decb; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical hand-drawn, Risograph overprint & cut-paper starter (8fps seeded line boil, warm paper stock).
+import { ease, prog } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.0;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const TOKENS = { paper: '#f5efe2', ink: '#1d222b', pink: '#ff48b0', blue: '#0078bf', yellow: '#f6d536' };
+const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+function sketchyRect(x, y, w, h, boil) {
+  const j = (id) => (hash(id + boil * 31) - 0.5) * 4.5;
+  ctx.beginPath();
+  for (let pass = 0; pass < 2; pass++) {
+    const o = pass * 17;
+    ctx.moveTo(x + j(1 + o), y + j(2 + o));
+    ctx.lineTo(x + w + j(3 + o), y + j(4 + o));
+    ctx.lineTo(x + w + j(5 + o), y + h + j(6 + o));
+    ctx.lineTo(x + j(7 + o), y + h + j(8 + o));
+    ctx.closePath();
+  }
+  ctx.stroke();
+}
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  const boil = Math.floor(t * 8); // 8 steps/s tactile stop-motion line boil
+
+  // Warm cotton paper base + deterministic stochastic specks
+  ctx.fillStyle = TOKENS.paper; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(29, 34, 43, 0.045)';
+  for (let i = 0; i < 420; i++) ctx.fillRect(hash(i * 3) * W, hash(i * 3 + 1) * H, 2.5, 2.5);
+
+  // Risograph multiply overprint circles with 3px plate misregistration
+  const rk = ease.outExpo(prog(t, 0.05, 0.85));
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = TOKENS.pink;
+  ctx.beginPath(); ctx.arc(540, 520, 210 * rk, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = TOKENS.blue;
+  ctx.beginPath(); ctx.arc(690 + 3, 560 - 2, 195 * rk, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = TOKENS.yellow;
+  ctx.beginPath(); ctx.arc(610 - 2, 390 + 3, 150 * rk, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Cut-paper card with crisp directional shadow + sketchy double-pass ink outline
+  const ck = ease.outExpo(prog(t, 0.35, 1.0));
+  ctx.save();
+  ctx.translate(920, 270 + (1 - ck) * 48); ctx.globalAlpha = ck;
+  ctx.fillStyle = 'rgba(29, 34, 43, 0.16)'; ctx.fillRect(14, 16, 760, 520);
+  ctx.fillStyle = '#fbf7ef'; ctx.fillRect(0, 0, 760, 520);
+  ctx.strokeStyle = TOKENS.ink; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+  sketchyRect(0, 0, 760, 520, boil);
+
+  // Headline + progressive rough-notation highlighter swipe
+  const hl = ease.outCubic(prog(t, 1.05, 1.75));
+  ctx.fillStyle = 'rgba(246, 213, 54, 0.72)';
+  ctx.fillRect(58, 178, 430 * hl, 58);
+
+  ctx.fillStyle = TOKENS.ink; ctx.font = '700 64px Georgia, serif';
+  ctx.fillText('Tactile Craft', 64, 145);
+  ctx.fillText('in Pure Code.', 64, 224);
+  ctx.font = '500 32px system-ui, sans-serif';
+  ctx.fillText('Warm paper stock, 8 fps line boil,', 64, 330);
+  ctx.fillText('and multiply Risograph spot inks.', 64, 382);
+  ctx.restore();
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'print', t: 0.05 }, { name: 'card', t: 0.35 }, { name: 'highlight', t: 1.05 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>

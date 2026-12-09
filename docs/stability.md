@@ -16,7 +16,7 @@ A project, a script or an agent that uses these keeps working on every 1.x relea
 
 These work and are tested, and their options may still change in a 1.x release, as real videos show what they need. Such a change is named in the changelog. They are marked *Experimental* where they are documented.
 
-- `motlab depth`, `motlab matte` and `motlab sfx`, the mattes they write and the scores `motlab sfx --json` writes.
+- `motlab depth`, `motlab matte`, `motlab sfx` and `motlab styles`, the mattes they write and the scores `motlab sfx --json` writes.
 - `/__motlab/camera.js`, `/__motlab/sprite.js` and `/__motlab/comp.js`.
 - `<clip>.track.json`, which `track.py`, `blender/solve.py` and `motlab matte` write and `comp.js` reads.
 

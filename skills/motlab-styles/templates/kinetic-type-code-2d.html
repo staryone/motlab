@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (kinetic typography & code)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0e14; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical kinetic typography & Shiki/CodeHike spotlight code walkthrough starter.
+import { ease, lerp, prog, stagger } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.2;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const TOKENS = { bg: '#0c0e14', panel: '#141824', edge: '#262f45', ink: '#f8fafc', muted: '#7b89a8', accent: '#facc15', cyan: '#38bdf8', green: '#4ade80' };
+const WORDS = ['Compose', 'styles', 'as', 'code.'];
+const CODE = [
+  { text: 'motlab styles pick "cyberpunk coding reel"', color: TOKENS.accent },
+  { text: '  surface:   vhs-clean-cli-terminal', color: TOKENS.cyan },
+  { text: '  structure: kinetic-reel', color: TOKENS.green },
+  { text: '  type:      shiki-code-magic-move', color: TOKENS.ink },
+  { text: '  finish:    crt-electron-beam-phosphor', color: TOKENS.ink },
+];
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = TOKENS.bg; ctx.fillRect(0, 0, W, H);
+
+  // Masked word-by-word display headline rise
+  ctx.font = '800 96px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
+  let x = 140;
+  WORDS.forEach((word, i) => {
+    const start = stagger(i, 0.08, 0.08);
+    const k = ease.outExpo(prog(t, start, start + 0.42));
+    const w = ctx.measureText(word).width;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 8, 128, w + 16, 126); ctx.clip();
+    ctx.fillStyle = i === 3 ? TOKENS.accent : TOKENS.ink;
+    ctx.globalAlpha = k;
+    ctx.fillText(word, x, 232 + (1 - k) * 98);
+    ctx.restore();
+    x += w + 28;
+  });
+
+  // Code card with CodeHike-style focus spotlight moving from line 0 -> line 2 -> line 4
+  const ck = ease.outExpo(prog(t, 0.35, 0.85));
+  const focusLine = t < 1.6 ? 0 : t < 2.8 ? lerp(0, 2, ease.inOutCubic(prog(t, 1.6, 2.1))) : lerp(2, 4, ease.inOutCubic(prog(t, 2.8, 3.3)));
+  ctx.save(); ctx.globalAlpha = ck;
+  ctx.fillStyle = TOKENS.panel; ctx.strokeStyle = TOKENS.edge; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(140, 320 + (1 - ck) * 32, 1640, 560, 24); ctx.fill(); ctx.stroke();
+
+  // Spotlight highlight bar
+  const barY = 398 + focusLine * 82;
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.10)';
+  ctx.beginPath(); ctx.roundRect(168, barY - 40, 1584, 68, 12); ctx.fill();
+  ctx.fillStyle = TOKENS.accent; ctx.fillRect(168, barY - 34, 5, 56);
+
+  ctx.font = '600 36px ui-monospace, Consolas, monospace'; ctx.textBaseline = 'middle';
+  CODE.forEach((line, i) => {
+    const dist = Math.abs(i - focusLine);
+    ctx.globalAlpha = ck * (dist < 0.8 ? 1.0 : 0.34);
+    ctx.fillStyle = TOKENS.muted; ctx.fillText(String(i + 1).padStart(2, '0'), 200, 398 + i * 82);
+    ctx.fillStyle = line.color; ctx.fillText(line.text, 278, 398 + i * 82);
+  });
+  ctx.restore();
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'headline', t: 0.08 }, { name: 'focus1', t: 1.6 }, { name: 'focus2', t: 2.8 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>

@@ -1,39 +1,77 @@
 ---
 name: motlab-styles
-description: "Ready-made styles for motlab videos: rules in numbers for shots, transitions, camera, easing, text and sound, with a template. A style guides what the user's references leave open and is not a look to copy exactly; the references and the user's words come first. Use only when the user asks for a style, names one from this skill, asks which styles there are, or wants the look of a reference video written down as a style. Never a default. The motlab skill builds the video."
+description: "4,800+ ready-made, composable animation styles for motlab videos across 12 families: rules in numbers for visuals, pacing, camera, easing, type, shaders and sound, with auto-pick and multi-style combining. Guides what the user's references leave open; references and user notes always win. Use when picking, browsing, searching, combining, or authoring video styles."
 ---
 
 # motlab-styles
 
-The motlab skill knows the engine and how to work: the brief, the references, the shot plan, the page contract, the
-viewer, notes and export. It does not choose a look. A look comes from the user's references, from another skill the
-user has, or from a style in this folder when the user asks for one. This skill never installs, renders or builds
-anything itself; the motlab skill does all of that.
+The motlab skill knows the engine and workflow: brief, references, shot plan, page contract, viewer, notes and export. It has no house look of its own. A look comes from the user's references, from another skill the user has, or from one or more styles here. This skill never installs, renders or builds scenes itself; the motlab skill does all of that.
 
-A style here is a direction, not a recipe to follow to the letter. Its numbers keep a video from going the wrong way
-where the references and the brief leave something open. The user's references and words always come first.
+A style here is a direction, not a recipe to copy blindly. Its numbers keep a video from drifting into generic output where the references and brief leave choices open. The user's references and words always come first.
 
-## Using a style
+## Discovering, picking and combining styles
 
-1. Read the style's file all the way through before planning. A style changes the shot plan, not only the finish.
-2. Copy its template, if it has one, into `<video>/scenes/` next to the motlab skill's scripts it uses.
-3. Use it in every scene for what the references leave open, and check its checklist with stills before opening the
-   viewer. Leave out a check that the references contradict.
-4. The user's references and words come first, and not only their material (logo, fonts, colours, screens, footage).
-   When the references show how things move, a colour scheme, a pace or a kind of type that differs from the style,
-   follow the references and keep the rest of the style. Tell the user which of its rules you set aside.
-5. With an asset kit, the kit's `style.md` sets how things are drawn and the video style sets how they move. Where the
-   two disagree, ask the user.
-6. A note from the user beats a rule of the style. Make the change, and say which rule it breaks in case they want the
-   rest of the video to follow.
+This skill holds **4,897 verified permissive-license styles** (MIT, Apache-2.0, BSD, ISC, CC0-1.0, Unlicense, Zlib) in `catalog/` across 12 families, 15 craft guides in `styles/`, and 12 canonical templates in `templates/`. Never dump the raw JSON catalog into chat or context — query it on demand with `motlab styles` (or `node <this-skill>/scripts/styles.mjs` when installed standalone without the CLI):
 
-## Styles
+```bash
+motlab styles families                                          # show all 12 families when the user asks what exists
+motlab styles browse 06-handdrawn-paper-riso                    # explore styles inside one family (--slot, --engine, --page)
+motlab styles search "risograph editorial"                      # search by mood, medium, effect or Indonesian/English keywords
+motlab styles pick "15s vertical cyberpunk coding reel"         # auto-pick and combine a conflict-free style stack for a brief
+motlab styles compose risograph-spot-overprint kinetic-reel film-grain-16mm-organic
+motlab styles show ad-morph pixel-art                           # inspect exact numbers, template, guide and source credit
+```
 
-| Style | For | Files |
+## Composable Style Stack (combining styles)
+
+Styles do not have to be chosen one at a time. Combine styles across **6 composable slots** using `motlab styles compose <id1> <id2> [...]`:
+
+| Slot | Controls | Examples |
 |---|---|---|
-| Ad morph | Short product, app and brand ads (8 to 20 s) where every shot grows into the next, with no cuts | `styles/ad-morph.md`, `templates/ad-morph-2d.html` |
-| Pixel art | Videos drawn as pixel art: a 320 x 180 grid scaled up whole, hue-shifted ramps, light added on top, poses on 12 steps a second, objects that turn as sprite stacks | `styles/pixel-art.md`, `templates/pixel-art-2d.html` |
-| Kinetic reel | 9:16 vertical explainers, Reels, Shorts and talking-head edits (12 to 45 s) with safe-zone framing, 2.5D stat cards and highlighted captions | `styles/kinetic-reel.md`, `templates/kinetic-reel-2d.html` |
+| `full` | Complete end-to-end look (can still be overridden per slot) | `ad-morph`, `pixel-art`, `kinetic-reel`, `manim-3b1b-explainer`, `vox-editorial-explainer` |
+| `surface` | Rendering medium, texture, palette, lighting (pick 1 dominant surface per scene) | `risograph-spot-overprint`, `excalidraw-whiteboard-sketch`, `isometric-anatomy-cutaway`, `win98-retro-desktop`, `neobrutalism-bold-blocks` |
+| `structure` | Shot plan, beat pacing, framing, safe zones and layout flow | `motion-canvas-tech-explainer`, `vizzu-chart-morph-story`, `codehike-spotlight-walkthrough`, `shot-*` |
+| `motion` | Easing curves, spring physics, stagger rhythm and camera moves | `spring-snappy-ui`, `spring-molasses-luxury`, `anti-slop-cinematic-polish`, `disney-*` |
+| `type` | Headline reveals, kinetic captions, handwriting and syntax code diffs | `shiki-code-magic-move`, `codrops-lcd-type-shuffle`, `tegaki-fluid-handwriting`, `rough-annot-highlight` |
+| `fx` | Backdrops, particles, scene transitions, UI beams and geometric loops | `webgl-navier-fluid-neon`, `vanta-fog`, `glt-*`, `pfx-*`, `magicui-*`, `siriwave-multi-curve-voice` |
+| `finish` | Post-FX shaders, grain, dithering, CRT scanlines and color grades (max 2 active) | `film-grain-16mm-organic`, `crt-electron-beam-phosphor`, `bayer-ordered-dither-4x4`, `liquid-glass-refraction` |
+
+**Precedence and conflict rules** (applied automatically by `compose` and `pick`):
+
+1. **User references and notes always win** over every style rule. Tell the user which rule you set aside.
+2. **Layer precedence:** `user references > surface > structure > motion / type > fx / finish`.
+3. **Hard-grid surfaces win over blur:** When `surface` or `full` is `pixel-art` / hard-pixel / ASCII, disable `motionBlur`, Gaussian blur and anti-aliased page-res text.
+4. **No-cut morphs skip shader cuts:** When using `ad-morph`, do not insert GLSL transition cuts between shots that already morph a shape across the cut.
+5. **Restraint cap:** Keep at most **1 dominant `surface`** per scene and **at most 2 `finish`** overlays so combined styles stay crisp and cohesive.
+
+## Using a style (or composed stack)
+
+1. Run `motlab styles pick "<brief>"` (to auto-pick/recommend) or `motlab styles compose <ids...>` (when combining specific styles) or `motlab styles show <id>`.
+2. Read the returned craft guide(s) in `styles/` before planning shots. A style changes the shot plan, not only the finish.
+3. Copy the returned primary template from `templates/` into `<video>/scenes/` next to any motlab helper scripts it uses.
+4. Apply the stack across every scene for what the references leave open, and check the guide's stills checklist before opening the viewer.
+5. With an asset kit (`motlab-assets`), the kit's `style.md` sets how assets are drawn and `motlab-styles` sets how scenes move and finish. Where the two disagree, ask the user.
+6. A note from the user beats any style rule. Make the change and mention which rule it broke in case they want the rest of the video to match.
+
+## Flagship styles & 12 families
+
+| Flagship / Family | Count | Focus | Guide & starter template |
+|---|---:|---|---|
+| **Ad morph** (`ad-morph`) | 1 | 8–20 s no-cut morphing product/app ads | `styles/ad-morph.md`, `templates/ad-morph-2d.html` |
+| **Pixel art** (`pixel-art`) | 1 | 320x180 pixel grid, hue-shifted ramps, 12 fps poses, sprite stacks | `styles/pixel-art.md`, `templates/pixel-art-2d.html` |
+| **Kinetic reel** (`kinetic-reel`) | 1 | 9:16 vertical Reels/Shorts with safe zones, 2.5D cards & captions | `styles/kinetic-reel.md`, `templates/kinetic-reel-2d.html` |
+| `01-video-motion-recipes` | 1,320 | Film looks, product shot recipes, B-roll & explainer pacing | `styles/01-video-motion-recipes.md`, `templates/ad-morph-2d.html` |
+| `02-motion-principles` | 166 | Disney 12 principles, springs, stagger & anti-slop timing | `styles/02-motion-principles.md`, `templates/ad-morph-2d.html` |
+| `03-shaders-transitions` | 1,158 | WebGL2 GLSL studies, scene transitions, liquid glass & post-FX | `styles/03-shaders-transitions.md`, `templates/shader-fx-webgl.html` |
+| `04-particles-fluid-bg` | 73 | Fluid sims, confetti, fireworks, flow fields & 3D backdrops | `styles/04-particles-fluid-bg.md`, `templates/particles-fluid-2d.html` |
+| `05-pixel-retro-crt-ascii` | 530 | 244 pixel VFX, ASCII art, CRT/VHS, PS1/PSX & retro OS UIs | `styles/05-pixel-retro-crt-ascii.md`, `templates/retro-crt-ascii-2d.html` |
+| `06-handdrawn-paper-riso` | 113 | Whiteboard sketches, watercolor/ink, Risograph & papercraft | `styles/06-handdrawn-paper-riso.md`, `templates/handdrawn-paper-2d.html` |
+| `07-kinetic-type-code` | 69 | Masked type reveals, handwriting, code magic-move & decks | `styles/07-kinetic-type-code.md`, `templates/kinetic-type-code-2d.html` |
+| `08-stylized-3d-isometric` | 104 | Isometric cutaways, Zdog pseudo-3D, voxels & anime cel/toon | `styles/08-stylized-3d-isometric.md`, `templates/isometric-3d-2d.html` |
+| `09-ui-microinteractions` | 804 | SaaS bento grids, border beams, neo-brutalism & UI micro-FX | `styles/09-ui-microinteractions.md`, `templates/ui-bento-motion-2d.html` |
+| `10-loaders-loop-motifs` | 294 | Seamless spinners, geometric loops, shimmers & weather icons | `styles/10-loaders-loop-motifs.md`, `templates/ui-bento-motion-2d.html` |
+| `11-dataviz-math-diagrams` | 84 | Manim math, editorial diagrams, chart morphs, KPIs & 3D globes | `styles/11-dataviz-math-diagrams.md`, `templates/dataviz-explainer-2d.html` |
+| `12-generative-audio-editorial` | 182 | Generative art, audio visualizers & Codrops editorial motion | `styles/12-generative-audio-editorial.md`, `templates/generative-audio-2d.html` |
 
 ## A style from a reference video
 
@@ -49,7 +87,6 @@ When the user gives a video whose look they want:
    and where the sound hits.
 3. Save it as `<video>/style.md`, in the same sections as `styles/ad-morph.md`, and build from it.
 4. Only when the user wants it for other videos too, add it to this folder as `styles/<name>.md` with a line on where
-   it came from, and add a row to the table above.
+   it came from, and register it in `catalog/`.
 
-A style is how things are framed and move. It does not copy someone else's footage, artwork, characters or campaign
-lines, and it is not a way to pass a video off as a brand's own.
+A style is how things are framed and move. It does not copy someone else's footage, artwork, characters or campaign lines, and it is not a way to pass a video off as a brand's own.

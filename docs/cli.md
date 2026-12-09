@@ -15,6 +15,7 @@ motlab events <page.html> <out.json>              the page's EVENTS, for syncing
 motlab depth  <image> [<image> ...] [--cpu]       a depth map of each photo or frame, for parallax layers
 motlab matte  <clip> --click x,y [...]            which pixels are one object in every frame of a clip
 motlab sfx    <sound|folder> ... --want "..."     whether each sound is the one asked for, best first
+motlab styles [families|browse|search|show|pick|compose|stats]  browse, search, auto-pick and combine animation styles
 motlab help                                       this list and the engine folder (also motlab --help or -h)
 motlab version                                    the installed version, such as 0.4.0 (also motlab --version or -v)
 motlab doctor                                     check Node, Chrome, ffmpeg, the skill's Python packages and earshot
@@ -128,6 +129,21 @@ and is a larger download. Asking for a coin against all 99 clips through the com
 nothing else, with three wrong sounds unsure, in 50 s on the CPU of a cloud Linux machine, with the model already
 downloaded. In 80 clips taken without the one-kind filter, most dog barks were rejected: they were field recordings with
 traffic or wind chimes over the dog. Not tried: WebGPU, macOS and Windows, and sounds made by a generator.
+
+## Styles
+
+*Experimental*: its options and catalog format may still change in a 1.x release ([stability](stability.md)).
+
+```bash
+motlab styles families
+motlab styles browse 06-handdrawn-paper-riso --slot surface
+motlab styles search "risograph editorial"
+motlab styles pick "15s vertical cyberpunk coding reel with glitch CRT"
+motlab styles compose risograph-spot-overprint kinetic-reel film-grain-16mm-organic
+motlab styles show ad-morph pixel-art
+```
+
+`motlab styles` runs `skills/motlab-styles/scripts/styles.mjs` over the 4,897-style catalog in `skills/motlab-styles/catalog/` (12 families, adapted from 174 verified permissive open-source repositories). `pick` auto-selects and combines a conflict-free style stack for a natural-language brief in English or Indonesian (detecting `16:9`, `9:16` or `1:1`), and `compose` merges styles across slots (`full`, `surface`, `structure`, `motion`, `type`, `fx`, `finish`) while enforcing precedence (`user references > surface > structure > motion / type > fx / finish`) and flagging technical clashes such as hard pixel grids against blur. Pass `--json` to any subcommand for machine-readable output.
 
 ## Options
 

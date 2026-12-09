@@ -6,6 +6,12 @@ Changes are listed by release, newest first. The sections dated before 0.1.0 rec
 
 ### Added
 
+- Composable 4,897-style library in `skills/motlab-styles/` and the `motlab styles` CLI shortcut (*Experimental*):
+  - `skills/motlab-styles/catalog/` holds 4,897 verified styles across 12 families (`01-video-motion-recipes` through `12-generative-audio-editorial`), adapted from 174 strictly permissive open-source GitHub repositories (4,590 MIT, 256 Apache-2.0, 23 Zlib, 17 CC0-1.0, 7 ISC, 4 BSD-3-Clause; no upstream code copied verbatim, and repositories with GPL/AGPL/LGPL/Commons Clause/proprietary licences excluded).
+  - 12 family craft guides in `skills/motlab-styles/styles/01-*.md`..`12-*.md` (keeping `ad-morph.md`, `pixel-art.md` and `kinetic-reel.md` unchanged) and 9 new offline-safe canonical HTML starter templates in `skills/motlab-styles/templates/` (12 templates in total for `motlab-styles`).
+  - `skills/motlab-styles/scripts/styles.mjs` (zero dependencies) and `motlab styles` (`families`, `browse`, `search`, `show`, `pick`, `compose`, `stats`, with `--json` and English/Indonesian synonym matching) support multi-style combining across 6 composable slots (`full`, `surface`, `structure`, `motion`, `type`, `fx`, `finish`) with automatic conflict detection and precedence resolution (`user references > surface > structure > motion / type > fx / finish`).
+  - `skills/motlab/SKILL.md` now auto-picks and combines compatible styles via `motlab styles pick` / `compose` when references leave the look open, while keeping user references and notes first.
+  - Checked with `test/styles.test.js`, `test/skills.test.js`, `test/cli.test.js` and `test/templates.test.js` (headless Chrome frame renders of all 12 `motlab-styles` templates). Not tested yet: full multi-scene video exports across every single catalogued style combination.
 - Auto-detection of Chromium-based browsers beyond Google Chrome and Chromium: when neither is installed, `findChrome` now checks Microsoft Edge and Brave on Windows (`Program Files`, `Program Files (x86)` and `%LOCALAPPDATA%`), macOS (`/Applications`) and Linux (`/usr/bin`), plus per-user Windows installs of Chrome and Chromium (`%LOCALAPPDATA%`) and `/usr/bin/google-chrome-stable`, before falling back to Playwright's Chromium (issue #79). Explicit `--chrome` and `CHROME` keep precedence and fail when missing. Measured on Windows 11 (Ryzen 7 5800H, RTX 3060 Laptop) with Microsoft Edge 158.0.4370.61 (`CHROME` set to `msedge.exe`): `test/render.test.js` passed all 24 tests, and `motlab render example --scale 1` (1080p, 3 scenes, 270 frames, 9.0 s, H.264 hardware QP 18) finished in 8.4 s with the first encoder probe and 7.1 s cached. Checked with `test/chrome.test.js` for all OS candidate lists and priority order. Not tested: Brave, Edge on macOS or Linux, and per-user Windows installs.
 - `motlab sfx <sounds or folders> --want "a coin dropped on a table" --not "keys jangling"` says whether each sound is
   the one asked for (`match`, `unsure` or `no`, best first), so a search result named "coin" that is really keys or a
@@ -24,6 +30,7 @@ Changes are listed by release, newest first. The sections dated before 0.1.0 rec
 
 ### Changed
 
+- `skills/motlab/SKILL.md` and `skills/motlab/references/technique.md` now enforce a visual-first, minimal-text rule: keep on-screen text sparse, add text only when the brief or scene genuinely needs it, and avoid decorative subtitles, technical slugs or filler HUD clutter.
 - The sign-in page of a viewer on a domain follows the system's dark mode, with the viewer's dark colours. It runs no script, so the viewer's theme button does not change it. Checked in headless Chrome with the light and the dark scheme emulated, with a wrong password shown.
 - `motlab matte --not` may be given more than once (for `motlab sfx`); `matte` uses the last one, as before.
 

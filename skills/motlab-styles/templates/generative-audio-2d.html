@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Scene (generative, audio-reactive & editorial)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0a0d; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Canonical Swiss editorial grid, SiriWave multi-curve voice ribbon & beat-synced spectrum visualizer starter.
+import { ease, prog } from '/__motlab/motion.js';
+
+const W = 1920, H = 1080, TOTAL = 4.0;
+const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const BPM = 120, BEAT = 60 / BPM;
+
+function render(t) {
+  ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.fillStyle = '#0a0a0d'; ctx.fillRect(0, 0, W, H);
+
+  // Beat impulse from virtual 120 BPM clock (replace with beats.json + window.SCENE_START in real projects)
+  const tGlobal = (window.SCENE_START || 0) + t;
+  const beatPhase = (tGlobal % BEAT) / BEAT;
+  const pulse = Math.exp(-6.5 * beatPhase);
+
+  // Editorial Swiss hairline frame
+  ctx.strokeStyle = 'rgba(245, 242, 235, 0.16)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(96, 84, W - 192, H - 168);
+  ctx.beginPath(); ctx.moveTo(96, 250); ctx.lineTo(W - 96, 250); ctx.stroke();
+
+  // Multi-curve SiriWave ribbon across middle
+  const curves = [
+    { col: 'rgba(232, 93, 74, 0.82)', freq: 2.2, speed: 3.1, amp: 84 + pulse * 48 },
+    { col: 'rgba(56, 189, 248, 0.65)', freq: 3.0, speed: -2.4, amp: 66 + pulse * 36 },
+    { col: 'rgba(245, 242, 235, 0.55)', freq: 1.6, speed: 1.9, amp: 46 + pulse * 28 },
+  ];
+  for (const c of curves) {
+    ctx.strokeStyle = c.col; ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let x = 140; x <= W - 140; x += 8) {
+      const u = (x - 140) / (W - 280);
+      const env = Math.pow(Math.sin(u * Math.PI), 1.8);
+      const y = 550 + Math.sin(u * Math.PI * 2 * c.freq + t * c.speed) * c.amp * env;
+      x === 140 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // Bottom Cava-style beat-reactive spectrum bars
+  const N = 40, barW = 28, gap = 14, totalW = N * barW + (N - 1) * gap, x0 = (W - totalW) / 2;
+  for (let i = 0; i < N; i++) {
+    const center = 1 - Math.abs(i / (N - 1) - 0.5) * 1.5;
+    const h = Math.max(14, (28 + 145 * Math.abs(Math.sin(i * 0.55 + t * 4.2)) * center) * (0.65 + 0.55 * pulse));
+    ctx.fillStyle = i % 5 === 0 ? '#e85d4a' : '#f5f2eb';
+    ctx.beginPath(); ctx.roundRect(x0 + i * (barW + gap), 920 - h, barW, h, 8); ctx.fill();
+  }
+
+  // Editorial header
+  const hk = ease.outExpo(prog(t, 0.05, 0.6));
+  ctx.fillStyle = '#f5f2eb'; ctx.font = '700 76px Georgia, serif';
+  ctx.fillText('Rhythm & Generative Form.', 132, 194 + (1 - hk) * 24);
+  ctx.fillStyle = '#e85d4a'; ctx.font = '700 26px ui-monospace, monospace'; ctx.textAlign = 'right';
+  ctx.fillText(`120 BPM · BEAT ${Math.floor(tGlobal / BEAT) + 1}`, W - 132, 184);
+  ctx.restore();
+}
+
+window.EVENTS = [{ name: 'beat1', t: 0.0 }, { name: 'beat3', t: 1.0 }, { name: 'beat5', t: 2.0 }, { name: 'end', t: TOTAL }];
+window.TOTAL = TOTAL;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (params.has('t') || window.top !== window) render(parseFloat(params.get('t') || '0'));
+  else requestAnimationFrame(function loop(ms) { render((ms / 1000) % TOTAL); requestAnimationFrame(loop); });
+  return true;
+});
+</script></body></html>
