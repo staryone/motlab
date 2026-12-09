@@ -188,6 +188,7 @@ export async function renderVideo(o) {
       ? `RGBA pipe to ffmpeg prores_ks${ranges.length > 1 ? ` (concat of ${ranges.length} parts)` : ''}${o.audio ? ' with PCM audio' : ''}`
       : `${res.mux === 'raw' ? 'raw bitstream' : 'Mediabunny in the page'}, then ffmpeg -c copy${ranges.length > 1 ? ` (concat of ${ranges.length} parts)` : ''}${o.audio ? ' with audio' : ''}`;
     const summary = { out, frames: v.frames, expectedFrames: frames, pageFrames, sceneStart, startRead: res.stats.some(s => s.startRead), duration: v.duration, width, height, fps, gpu: info.gpu.renderer,
+      deps: server.served(),   // project files the page actually loaded, for the part cache to check next time
       encoder: prores ? 'ProRes 4444' : label(enc), codec: enc.codec, hw: enc.hw,
       rate: prores ? 'yuva444p10le' : rate(enc), mux: muxLabel, fullRange: res.fullRange, workers: ranges.length, encodeSeconds: res.encodeMs / 1000, totalSeconds: (Date.now() - started) / 1000, size: v.size,
       color: { range: v.color_range, space: v.color_space, transfer: v.color_transfer, primaries: v.color_primaries } };

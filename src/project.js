@@ -5,7 +5,7 @@
 // overlap and the video is that much shorter. Audio files are mixed at their start time (seconds) and volume (1 = as is).
 // An audio entry may also be a video file (its sound is used), with optional "from" (seconds into the file) and "duration".
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { freemem, availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { findChrome, launchChrome } from './chrome.js';
@@ -76,8 +76,9 @@ export function projectPaths(target) {
 // which a full render leaves behind; a scene with no cached part is rendered, and the transitions touching a
 // re-rendered scene are re-rendered too. The cache key holds the motlab version too, so parts made by an older
 // version are rendered again after an update, and a finished render removes the cached parts it did not use.
-// The key is the scene page itself, so a file the scene loads (a shared script, a font, a picture) changing is
-// not noticed: render the whole project again then, or delete the cache folder.
+// The key is the scene page itself. A file the scene loads is not in the key: instead each part remembers the
+// files its render actually served (see deps below), and a cached part is stale when one of those changed.
+// Files fetched from a remote URL are never served here, so they are not tracked (docs/projects.md).
 // qp and codec: the file size against quality (docs/rendering.md#file-size). They come from the options, else from
 // "qp" and "codec" in project.json, so the viewer's Export uses them too, else the encoder's defaults.
 export async function renderProject({ dir, out, scale, only, parallel, qp, codec, log = console.log, signal }) {   // signal: an AbortSignal that stops the render
@@ -90,10 +91,12 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
   dir = root; out = resolve(out || join(dir, 'out', `${name}.${partExt}`));
   if (codec === 'prores4444' && !out.toLowerCase().endsWith('.mov')) throw new Error(`--codec prores4444 writes a .mov file, not ${out}`);
   const tmp = mkdtempSync(join(tmpdir(), 'motlab-project-')), partial = out + '.part';
-  // Share one static server and a small pool of headless Chrome processes across parts, opening a fresh tab per part
-  // instead of cold-starting Chrome for every scene and transition. A Chrome that hits an error or abort is closed, not reused.
-  let serverPromise, closingChromes = Promise.resolve();
-  const getServer = () => (serverPromise ??= startServer({ root: dir }));
+  // A small pool of headless Chrome processes shared across parts, opening a fresh tab per part instead of
+  // cold-starting Chrome for every scene and transition. A Chrome that hits an error or abort is closed, not reused.
+  // Each part gets a server of its own, so the files it served are that part's and no other part's: parts render
+  // up to 3 at a time, and a shared server could not tell which part loaded what. renderVideo starts and closes
+  // that server itself, so renderPart does not own one.
+  let closingChromes = Promise.resolve();
   const idleChromes = [], allChromes = new Set();
   const takeChrome = async () => {
     if (idleChromes.length) return idleChromes.pop();
@@ -106,12 +109,12 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     return Promise.all(list.map(c => c.close()));
   };
   const renderPart = async (opts, jobSignal) => {
-    const server = await getServer(), chrome = await takeChrome();
+    const chrome = await takeChrome();
     const onAbort = () => { allChromes.delete(chrome); void chrome.close(); };
     jobSignal.addEventListener('abort', onAbort, { once: true });
     let ok = false;
     try {
-      const res = await renderVideo({ ...opts, server, browser: chrome, signal: jobSignal });
+      const res = await renderVideo({ ...opts, browser: chrome, signal: jobSignal });
       ok = true;
       return res;
     } finally {
@@ -132,6 +135,10 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     const cacheRoot = join(cacheDir(), 'parts', createHash('sha256').update(file).digest('hex').slice(0, 16));
     const hash = f => createHash('sha256').update(readFileSync(join(dir, f))).digest('hex');
     const hashes = scenes.map(s => hash(s.file));
+    // A file a part loaded, as its manifest stores it: its content hash, or for a file over 16 MB its size and
+    // time instead, so a huge footage file is not read in to hash it. null when the file is gone.
+    const depFingerprint = f => { try { const st = statSync(join(dir, f)); return st.size > 16 * 1024 * 1024 ? { file: f, size: st.size, mtimeMs: st.mtimeMs } : { file: f, hash: createHash('sha256').update(readFileSync(join(dir, f))).digest('hex') }; } catch { return null; } };
+    const depsChanged = m => (m.deps || []).some(d => { const now = depFingerprint(d.file); return !now || now.hash !== d.hash || now.size !== d.size || now.mtimeMs !== d.mtimeMs; });
     const key = o => createHash('sha256').update(JSON.stringify(o)).digest('hex');
     // Each scene's SCENE_START: the lengths of the scenes before it, less the frames their transitions overlap, as the
     // viewer lays them out. A scene's length is known once its page has loaded or its cached part is found, and a scene
@@ -160,20 +167,26 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     for (const o of overlays) if (!existsSync(join(dir, o.layer))) throw new Error(`the overlay file ${o.layer} does not exist`);
     let placed = [];
     if (overlays.length) {
-      const waiting = scenes.map((_, i) => i), width = Math.max(1, parallel ?? defaultParallel());
-      await Promise.all(Array.from({ length: Math.min(width, scenes.length) }, async () => {
-        for (let i; (i = waiting.shift()) !== undefined;) {
-          let m = null;
-          try { m = JSON.parse(readFileSync(join(cacheRoot, sceneKey(i) + '.json'), 'utf8')); } catch {}
-          if (m?.pageFrames) { learn(i, m.pageFrames); continue; }
-          const server = await getServer(), chrome = await takeChrome();
-          try {
-            const info = await readPageInfo({ page: join(dir, scenes[i].file), root: dir, server, browser: chrome, scale, signal });
-            if (!(info.total > 0)) throw new Error(`${scenes[i].file}: window.TOTAL must be a positive number of seconds`);
-            learn(i, frameCount(info.total, p.fps));
-          } finally { idleChromes.push(chrome); }
-        }
-      }));
+      // One server for the pre-scan: it only reads lengths, so what it serves is thrown away with it.
+      const server = await startServer({ root: dir });
+      try {
+        const waiting = scenes.map((_, i) => i), width = Math.max(1, parallel ?? defaultParallel());
+        await Promise.all(Array.from({ length: Math.min(width, scenes.length) }, async () => {
+          for (let i; (i = waiting.shift()) !== undefined;) {
+            let m = null;
+            try { m = JSON.parse(readFileSync(join(cacheRoot, sceneKey(i) + '.json'), 'utf8')); } catch {}
+            // A cached length is trusted only when the files that part loaded have not changed: a shared
+            // file can change TOTAL, so a stale length would place every overlay wrong. Check before learn.
+            if (m?.pageFrames && !depsChanged(m)) { learn(i, m.pageFrames); continue; }
+            const chrome = await takeChrome();
+            try {
+              const info = await readPageInfo({ page: join(dir, scenes[i].file), root: dir, server, browser: chrome, scale, signal });
+              if (!(info.total > 0)) throw new Error(`${scenes[i].file}: window.TOTAL must be a positive number of seconds`);
+              learn(i, frameCount(info.total, p.fps));
+            } finally { idleChromes.push(chrome); }
+          }
+        }));
+      } finally { await server.close(); }
       const none = new AbortController().signal, starts = [];
       for (let i = 0; i < scenes.length; i++) starts.push(await startOf(i, none));
       placed = placeOverlays(overlays, starts, scenes.map((_, i) => known[i] / p.fps)).map(o => ({ ...o, hash: hash(o.layer) }));
@@ -187,8 +200,11 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
       return { overlays: list.map(({ layer, start, end, params }) => ({ layer, start, end, params })), videoAt,
         sig: key({ videoAt, list: list.map(o => [o.layer, o.hash, o.start, o.end, o.params]) }) };
     };
-    // Why a cached part cannot be used although its scenes did not change, or ''.
-    const stale = async (i, m, sig, signal) => m.startRead && Math.abs(await startOf(i, signal) - m.sceneStart) >= 1e-9 ? 'it reads SCENE_START, which moved'
+    // Why a cached part cannot be used although its scenes did not change, or ''. A file the part loaded
+    // changing is checked first, before SCENE_START: a shared file can change a scene's length, so the
+    // start a cached part read may be wrong too.
+    const stale = async (i, m, sig, signal) => depsChanged(m) ? 'a file it loads changed'
+      : m.startRead && Math.abs(await startOf(i, signal) - m.sceneStart) >= 1e-9 ? 'it reads SCENE_START, which moved'
       : (m.overlays ?? '') !== (sig ?? '') ? 'its overlays changed' : '';
     // A part is reused only when its cached file still probes as the manifest says, and its encoder and colour range
     // match the first part, because a stream copy join is only safe when codec, encoder and resolution match. A part
@@ -212,9 +228,13 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
       log(label + suffix);
       const summary = await render();
       try {
+        // The files this render served, fingerprinted now, so a later --only can tell when one changed.
+        // A part that failed never gets here, so a partial list is never stored as complete.
+        const deps = (summary.deps || []).map(f => depFingerprint(f)).filter(Boolean);
         mkdirSync(cacheRoot, { recursive: true });
         writeFileSync(join(cacheRoot, k + '.json'), JSON.stringify({ key: k, codec: summary.codec, hw: summary.hw, fullRange: summary.fullRange,
           width: summary.width, height: summary.height, frames: summary.frames, pageFrames: summary.pageFrames, duration: summary.duration,
+          ...(deps.length ? { deps } : {}),
           ...(summary.startRead ? { startRead: true, sceneStart: summary.sceneStart } : {}), ...keep }));
       } catch (e) { log(`(could not save the cached part: ${e.message})`); }
       return summary;
@@ -232,7 +252,8 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
         const { sig, ...over } = placed.length ? overlaysFor(at + transitionHead(into) / p.fps, at + (known[i] - transitionTail(next)) / p.fps, at) : {};
         const part = await getPart(k, !only || only.includes(i + 1), `\nScene ${i + 1}/${scenes.length}: ${scene.file}`, log, () => renderPart({ page: join(dir, scene.file), root: dir,
           out: join(cacheRoot, `${k}.${partExt}`), fps: p.fps, scale, qp, codec, log, progress, head: transitionHead(into), tail: transitionTail(next), ...same(), ...over,
-          sceneStart: frames => { learn(i, frames); return startOf(i, signal); } }, signal), m => { learn(i, m.pageFrames); return stale(i, m, sig, signal); }, sig ? { overlays: sig } : {});
+          sceneStart: frames => { learn(i, frames); return startOf(i, signal); } }, signal),
+          async m => { const why = await stale(i, m, sig, signal); if (!why) learn(i, m.pageFrames); return why; }, sig ? { overlays: sig } : {});
         // a stream copy join of parts with different sizes makes an MP4 that changes resolution partway through
         if (parts[0] && (part.width !== parts[0].width || part.height !== parts[0].height))
           throw Object.assign(new Error(`${scene.file} is ${part.width}x${part.height} but ${scenes[0].file} is ${parts[0].width}x${parts[0].height}. All scenes in a project must have the same canvas size`), { final: true });
@@ -318,7 +339,7 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     if (pruned) log(`(removed ${pruned} unused cached part${pruned === 1 ? '' : 's'})`);
     log(`\nSAVED ${out} (${scenes.length} scenes${parts.length > scenes.length ? `, ${parts.length - scenes.length} transitions` : ''}, ${duration.toFixed(3)} s${audio ? `, ${p.audio.length} audio files` : ''})`);
   } finally {
-    await Promise.all([closingChromes, closeChromes(), serverPromise?.then(s => s.close())]);
+    await Promise.all([closingChromes, closeChromes()]);
     rmSync(partial, { force: true }); rmSync(tmp, { recursive: true, force: true });
   }
 }

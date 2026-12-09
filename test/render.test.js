@@ -264,6 +264,33 @@ test('project: --only re-renders one scene and the transition touching it, reuse
   assert.equal((await probeVideo(join(dir, 'only-cold.mp4'))).frames, 60);
 });
 
+test('project: --only renders again a scene it did not name when a shared file that scene loads changes', async () => {
+  const proj = join(dir, 'only-shared'), flat = name => writeFileSync(join(proj, name), `<!doctype html><canvas id="c" width="320" height="180"></canvas><script src="lib.js"></script><script>
+    const c = document.getElementById('c').getContext('2d'); window.TOTAL = 1; window.ready = Promise.resolve(true);
+    window.renderAt = () => { c.fillStyle = window.SHARED; c.fillRect(0, 0, 320, 180); };</script>`);
+  mkdirSync(proj); flat('a.html'); flat('b.html');
+  // A third scene that does not load the shared file: it must stay cached when the file changes.
+  writeFileSync(join(proj, 'c.html'), `<!doctype html><canvas id="c" width="320" height="180"></canvas><script>
+    const c = document.getElementById('c').getContext('2d'); window.TOTAL = 1; window.ready = Promise.resolve(true);
+    window.renderAt = () => { c.fillStyle = '#0f0'; c.fillRect(0, 0, 320, 180); };</script>`);
+  writeFileSync(join(proj, 'lib.js'), `window.SHARED = '#00f';`);
+  writeFileSync(join(proj, 'project.json'), JSON.stringify({ fps: 30, scenes: ['a.html', 'b.html', 'c.html'] }));
+  await renderProject({ dir: proj, out: join(dir, 'only-shared1.mp4'), scale: 1, ...quiet });
+  const red1 = f => meanRgb(join(dir, 'only-shared1.mp4'), '100:100:110:40', f)[0];
+  assert.ok(red1(45) < 8, `frame 45 is ${red1(45)}`);   // scene b, blue from the shared file
+  writeFileSync(join(proj, 'lib.js'), `window.SHARED = '#f00';`);
+  const logs = [];
+  await renderProject({ dir: proj, out: join(dir, 'only-shared2.mp4'), scale: 1, parallel: 2, only: [1], log: m => logs.push(m) });
+  assert.equal((await probeVideo(join(dir, 'only-shared2.mp4'))).frames, 90);
+  const seen = logs.join('\n');
+  assert.ok(seen.includes('Scene 2/3: b.html (a file it loads changed, so rendering it again)'), seen);
+  assert.ok(seen.includes('Scene 3/3: c.html (cached)'), seen);   // loads no shared file, so it is not re-rendered
+  const red = f => meanRgb(join(dir, 'only-shared2.mp4'), '100:100:110:40', f)[0];
+  assert.ok(red(5) > 200, `frame 5 is ${red(5)}`);     // scene a, named, re-rendered red
+  assert.ok(red(45) > 200, `frame 45 is ${red(45)}`);  // scene b, not named, re-rendered red too
+  assert.ok(red(75) < 8, `frame 75 is ${red(75)}`);    // scene c, green from the cache, not red
+});
+
 test('project: parts render several at a time in order, and a failing part is tried again one at a time', { timeout: 120000 }, async () => {
   const proj = join(dir, 'parallel'), flat = (name, colour) => writeFileSync(join(proj, name), `<!doctype html><canvas id="c" width="320" height="180"></canvas><script>
     const c = document.getElementById('c').getContext('2d'); window.TOTAL = 1; window.ready = Promise.resolve(true);
