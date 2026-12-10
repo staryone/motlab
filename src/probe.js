@@ -1,7 +1,8 @@
 // Picks the encoder for this machine and resolution by timing each candidate once, then remembers the answer.
 // Nothing is assumed: on the reference laptop the software encoder is the fastest, and the hardware one is the only
 // one that can hold a constant QP.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir } from 'node:os';
 import { join } from 'node:path';
 import { codecString, defaultBitrate } from './codecs.js';
@@ -61,7 +62,12 @@ export async function selectEncoder({ pages, machine, width, height, fps, mode, 
     entry = { at: new Date().toISOString(), results };
     const next = cache.machine === machineKey ? cache : { machine: machineKey, entries: {} };
     next.entries[key] = entry;
-    try { mkdirSync(join(cacheFile(), '..'), { recursive: true }); writeFileSync(cacheFile(), JSON.stringify(next, null, 2)); } catch (e) { log(`  (could not save probe cache: ${e.message})`); }
+    try {
+      const file = cacheFile(), tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(tmp, JSON.stringify(next, null, 2));
+      try { renameSync(tmp, file); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+    } catch (e) { log(`  (could not save probe cache: ${e.message})`); }
   }
 
   const best = pick(entry.results, { mode, codec });

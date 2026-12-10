@@ -220,9 +220,10 @@ export function startEditor(target, port = 4173, { domain, password = process.en
     if (req.method === 'POST' && sub === '/export') {   // body: { project, scale, tag, parallel }; the render log is streamed back, last line DONE, CANCELLED or ERROR
       if (exporting) return res.writeHead(409).end('another export is still running');
       exporting = new AbortController();
-      let release;
+      let release, ping;
       exporting.done = new Promise(r => { release = r; });
       const started = Date.now(), { signal } = exporting;
+      const write = chunk => { if (!res.writableEnded && !res.destroyed) res.write(chunk); };
       try {
         const body = await readBody(req);
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -230,12 +231,14 @@ export function startEditor(target, port = 4173, { domain, password = process.en
         const at = Number.isInteger(parallel) && parallel >= 1 && parallel <= 8 ? parallel : undefined;   // none: as many as defaultParallel picks
         const ext = JSON.parse(readFileSync(file, 'utf8')).codec === 'prores4444' ? 'mov' : 'mp4';
         const rel = `out/${projectPaths(file).name}-${String(tag).replace(/\W/g, '')}.${ext}`;   // out/example-tiktok-1080p.mp4 or .mov
-        await renderProject({ dir: file, out: join(root, rel), scale: Number(scale) || 2, parallel: at, signal, log: line => { console.log(line); res.write(line + '\n'); } });
+        // Keep the streamed response active while parallel parts buffer logs or wait on another process's render lock.
+        ping = setInterval(() => write('\n'), 15000).unref();
+        await renderProject({ dir: file, out: join(root, rel), scale: Number(scale) || 2, parallel: at, signal, log: line => { console.log(line); write(line + '\n'); } });
         res.end(`DONE ${rel} ${Math.round((Date.now() - started) / 1000)}\n`);
       } catch (e) {
         if (signal.aborted) { console.log('\nExport cancelled'); res.end('CANCELLED\n'); }
         else { console.error(e); res.end(`ERROR ${e.message.split('\n')[0]}\n`); }
-      } finally { exporting = false; release(); }
+      } finally { clearInterval(ping); exporting = false; release(); }
       return;
     }
     if (sub === '/') {   // read on every request, so a reload picks up edits to the editor itself

@@ -15,9 +15,11 @@ A project (`motlab render`, Export) runs these steps once for each scene and tra
 
 Scene paths in `project.json` are file paths, not URLs: write `scene #2.html` as the file is named, with its spaces, `#`, `%` or `?`. The renderer, transitions and the viewer encode each part of the path when they load the page, and take `\` between folders as well as `/`.
 
-Temporary files go to the system temp folder and are removed afterwards. The output is written as `.part` and renamed at the end.
+Temporary files go to the system temp folder and are removed afterwards. The output is written as a per-process `.part` file and renamed at the end.
 
 Cancelling an export closes its Chrome even while a scene is loading or waiting for `window.ready`, and the cancel request answers once the render has stopped, so a new export can start straight after.
+
+One render runs at a time across processes (`motlab render`, `motlab video` and the viewer's Export), coordinated by a `render.lock` file in the cache folder, so a CLI render and a viewer export started together take turns instead of contending for the GPU's hardware encoder sessions or colliding on cached parts. A lock left behind by a crashed process is reclaimed once its PID is gone, and waiting respects cancellation. If a hardware `VideoEncoder` stalls without reporting an error (on dequeue or `flush()`), or a tab in a reused Chrome process crashes or detaches, that part fails instead of hanging forever so parallel renders can fall back to one part at a time.
 
 The code is plain JavaScript ESM with JSDoc and no TypeScript. Half of it runs inside Chrome and is served straight from disk, so TypeScript would mean two languages or a build step. CDP uses Node's built-in `WebSocket`.
 

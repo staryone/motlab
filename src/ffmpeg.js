@@ -69,10 +69,10 @@ export async function finalize({ inputs, raw, codec, fps, audio, out, duration, 
   await run('ffmpeg', args, signal);
 }
 
-export async function probeVideo(file) {
+export async function probeVideo(file, signal) {
   const out = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries',
     'stream=codec_name,profile,width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries,r_frame_rate,avg_frame_rate,nb_frames,nb_read_packets,duration:format=duration,size',
-    '-of', 'json', file]);
+    '-of', 'json', file], signal);
   const j = JSON.parse(out), s = j.streams[0];
   return { ...s, frames: Number(s.nb_read_packets), duration: Number(s.duration), formatDuration: Number(j.format.duration), size: Number(j.format.size) };
 }

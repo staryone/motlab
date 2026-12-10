@@ -111,58 +111,99 @@ export async function launchChrome({ chromePath, extraArgs = [], profile: keep }
     '--window-size=1920,1080', ...extraArgs, 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
-  const wsUrl = await new Promise((ok, no) => {
-    let err = '';
-    const timer = setTimeout(() => no(new Error('Chrome did not open a DevTools port within 30 s')), 30000);
-    proc.stderr.on('data', d => {   // keep draining stderr for the whole run so the pipe never fills
-      if (err.length < 20000) err += d;
-      const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
-      if (m) { clearTimeout(timer); ok(m[1]); }
-    });
-    proc.once('exit', code => { clearTimeout(timer); no(new Error(`Chrome exited early (code ${code}): ${err.slice(0, 400)}`)); });
-    proc.once('error', e => { clearTimeout(timer); no(e); });
-  });
-
-  const ws = new WebSocket(wsUrl);
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('could not connect to Chrome DevTools')); });
-
-  let nextId = 0, closed = false;
+  let ws = null, closed = false;
   const pending = new Map(), listeners = new Map();
-  ws.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.id !== undefined) {
-      const p = pending.get(m.id); if (!p) return; pending.delete(m.id);
-      if (m.error) p.no(new Error(`${p.method}: ${m.error.message}`)); else p.ok(m.result);
-    } else for (const fn of listeners.get(m.method) || []) fn(m.params, m.sessionId);
+  const rejectAll = msg => {
+    closed = true;
+    for (const p of pending.values()) p.no(new Error(msg));
+    pending.clear();
   };
-  ws.onclose = () => { closed = true; for (const p of pending.values()) p.no(new Error('Chrome connection closed')); pending.clear(); };
+  const rejectSession = (sessionId, msg) => {
+    for (const [id, p] of pending) {
+      if (p.sessionId !== sessionId) continue;
+      pending.delete(id);
+      p.no(new Error(msg));
+    }
+  };
+  const killSync = () => {
+    try { ws?.close(); } catch {}
+    rejectAll('Chrome connection closed');
+    if (proc.exitCode === null && proc.signalCode === null) {
+      try { proc.kill('SIGKILL'); } catch { try { proc.kill(); } catch {} }
+    }
+    if (!keep) try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  };
 
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
-    if (closed) return no(new Error('Chrome connection closed'));
-    const id = ++nextId; pending.set(id, { ok, no, method });
-    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-  });
-  const on = (event, fn) => {
-    if (!listeners.has(event)) listeners.set(event, []);
-    listeners.get(event).push(fn);
-    return () => { const a = listeners.get(event), i = a ? a.indexOf(fn) : -1; if (i >= 0) a.splice(i, 1); };
-  };
+  try {
+    const wsUrl = await new Promise((ok, no) => {
+      let err = '';
+      const timer = setTimeout(() => no(new Error('Chrome did not open a DevTools port within 30 s')), 30000);
+      proc.stderr.on('data', d => {   // keep draining stderr for the whole run so the pipe never fills
+        if (err.length < 20000) err += d;
+        const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+        if (m) { clearTimeout(timer); ok(m[1]); }
+      });
+      proc.once('exit', code => { clearTimeout(timer); no(new Error(`Chrome exited early (code ${code}): ${err.slice(0, 400)}`)); });
+      proc.once('error', e => { clearTimeout(timer); no(e); });
+    });
 
-  const chrome = {
-    send, on,
-    killSync() { try { proc.kill(); } catch {} if (!keep) try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} },
-    async close() {
-      live.delete(chrome);
-      if (proc.exitCode !== null || proc.signalCode !== null) return chrome.killSync();
-      const gone = new Promise(r => proc.once('exit', r));
-      try { await Promise.race([send('Browser.close'), new Promise(r => setTimeout(r, 2000))]); } catch {}
-      await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]);
-      chrome.killSync();
-    },
-  };
-  live.add(chrome);
-  chrome.version = (await send('Browser.getVersion')).product;
-  return chrome;
+    ws = new WebSocket(wsUrl);
+    await new Promise((ok, no) => {
+      const timer = setTimeout(() => no(new Error('Chrome DevTools WebSocket did not open within 15 s')), 15000);
+      const done = fn => { clearTimeout(timer); proc.off('exit', onExit); fn(); };
+      const onExit = code => done(() => no(new Error(`Chrome exited before DevTools connected (code ${code})`)));
+      proc.once('exit', onExit);
+      ws.onopen = () => done(ok);
+      ws.onerror = () => done(() => no(new Error('could not connect to Chrome DevTools')));
+      ws.onclose = () => done(() => no(new Error('Chrome DevTools closed while connecting')));
+    });
+
+    let nextId = 0;
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.id !== undefined) {
+        const p = pending.get(m.id); if (!p) return; pending.delete(m.id);
+        if (m.error) p.no(new Error(`${p.method}: ${m.error.message}`)); else p.ok(m.result);
+      } else {
+        // In a reused Chrome process, a single tab crashing or detaching leaves the browser WebSocket open; reject
+        // that session's pending CDP calls immediately instead of hanging forever.
+        if (m.method === 'Target.detachedFromTarget' && m.params?.sessionId) rejectSession(m.params.sessionId, 'Chrome page detached');
+        else if (m.method === 'Inspector.targetCrashed' && m.sessionId) rejectSession(m.sessionId, 'Chrome page crashed');
+        for (const fn of listeners.get(m.method) || []) fn(m.params, m.sessionId);
+      }
+    };
+    ws.onclose = () => rejectAll('Chrome connection closed');
+    proc.once('exit', () => rejectAll('Chrome exited'));
+
+    const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
+      if (closed) return no(new Error('Chrome connection closed'));
+      const id = ++nextId; pending.set(id, { ok, no, method, sessionId });
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+    const on = (event, fn) => {
+      if (!listeners.has(event)) listeners.set(event, []);
+      listeners.get(event).push(fn);
+      return () => { const a = listeners.get(event), i = a ? a.indexOf(fn) : -1; if (i >= 0) a.splice(i, 1); };
+    };
+
+    const chrome = {
+      send, on, killSync, rejectSession,
+      async close() {
+        live.delete(chrome);
+        if (proc.exitCode !== null || proc.signalCode !== null) return chrome.killSync();
+        const gone = new Promise(r => proc.once('exit', r));
+        try { await Promise.race([send('Browser.close'), new Promise(r => setTimeout(r, 2000))]); } catch {}
+        await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]);
+        chrome.killSync();
+      },
+    };
+    live.add(chrome);
+    chrome.version = (await Promise.race([
+      send('Browser.getVersion'),
+      new Promise((_, no) => setTimeout(() => no(new Error('Chrome did not answer Browser.getVersion within 15 s')), 15000)),
+    ])).product;
+    return chrome;
+  } catch (e) { killSync(); throw e; }
 }
 
 // One page (tab) in a Chrome process: evaluate code in it and receive the messages the in-page runtime emits.
@@ -172,14 +213,21 @@ export async function attachPage(chrome, { create = false } = {}) {
     ? (await chrome.send('Target.createTarget', { url: 'about:blank' })).targetId
     : (await chrome.send('Target.getTargets')).targetInfos.find(t => t.type === 'page')?.targetId;
   if (!targetId) throw new Error('Chrome has no page target');
-  let offExc = () => {}, offBind = () => {};
+  let sessionId = null, detachedReason = null;
+  let offExc = () => {}, offBind = () => {}, offDetach = () => {}, offCrash = () => {};
   const close = async () => {
-    offExc(); offBind();
+    offExc(); offBind(); offDetach(); offCrash();
+    detachedReason ??= 'Chrome page closed';
+    if (sessionId) chrome.rejectSession?.(sessionId, detachedReason);
     if (create) await chrome.send('Target.closeTarget', { targetId }).catch(() => {});
   };
   try {
-    const { sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true });
-    const send = (method, params) => chrome.send(method, params, sessionId);
+    ({ sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true }));
+    offDetach = chrome.on('Target.detachedFromTarget', p => { if (p?.sessionId === sessionId) detachedReason ??= 'Chrome page detached'; });
+    offCrash = chrome.on('Inspector.targetCrashed', (_, sid) => { if (sid === sessionId) detachedReason ??= 'Chrome page crashed'; });
+    const send = (method, params) => detachedReason
+      ? Promise.reject(new Error(detachedReason))
+      : chrome.send(method, params, sessionId);
 
     const errors = [], emitHandlers = [];
     // A SyntaxError's description names no file, so the file and line are added from the exception details.

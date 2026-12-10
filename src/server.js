@@ -49,7 +49,13 @@ export function sendFile(req, res, path, name = path) {
   return 200;
 }
 
-const readBody = req => new Promise((ok, no) => { const parts = []; req.on('data', d => parts.push(d)); req.on('end', () => ok(Buffer.concat(parts))); req.on('error', no); });
+const readBody = req => new Promise((ok, no) => {
+  const parts = [];
+  req.on('data', d => parts.push(d));
+  req.on('end', () => ok(Buffer.concat(parts)));
+  req.on('error', no);
+  req.on('close', () => { if (!req.complete) no(new Error('request aborted')); });
+});
 
 export async function startServer({ root }) {
   const ROOT = resolve(root), prefix = `/__motlab/${randomBytes(8).toString('hex')}`;
@@ -70,12 +76,14 @@ export async function startServer({ root }) {
         if (req.method === 'POST' && sink && (route === 'write' || route === 'append')) {
           const body = await readBody(req);
           if (sink.stream) await (sink.tail = sink.tail.then(() => new Promise((ok, no) => {
-            if (sink.stream.destroyed) return no(new Error('pipe sink closed'));
+            if (sink.stream.destroyed || sink.stream.writableEnded) return no(new Error('pipe sink closed'));
             if (sink.stream.write(body)) ok();
             else {
-              const onDrain = () => { sink.stream.off('error', onErr); ok(); };
-              const onErr = e => { sink.stream.off('drain', onDrain); no(e); };
-              sink.stream.once('drain', onDrain).once('error', onErr);
+              const done = fn => { sink.stream.off('drain', onDrain); sink.stream.off('error', onErr); sink.stream.off('close', onClose); fn(); };
+              const onDrain = () => done(ok);
+              const onErr = e => done(() => no(e));
+              const onClose = () => done(() => no(new Error('pipe sink closed')));
+              sink.stream.once('drain', onDrain).once('error', onErr).once('close', onClose);
             }
           })));
           else if (route === 'write') await sink.fh.write(body, 0, body.length, Number(u.searchParams.get('pos')));
