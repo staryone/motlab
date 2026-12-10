@@ -30,7 +30,7 @@ test('every template draws a frame in the renderer', { timeout: 240000 }, async 
   const templates = [];
   for (const skill of ['motlab', 'motlab-styles', 'motlab-assets']) for (const f of readdirSync(join(skills, skill, 'templates')))
     if (/\.(html|js)$/.test(f) && f !== 'overlay.js') { copyFileSync(join(skills, skill, 'templates', f), join(dir, f)); if (f.endsWith('.html')) templates.push(f); }
-  for (const f of ['gl3d.js', 'puppet.js']) copyFileSync(join(skills, 'motlab', 'scripts', f), join(dir, f));
+  for (const f of ['gl3d.js', 'puppet.js', 'camera3d.js', 'lookdev3d.js']) copyFileSync(join(skills, 'motlab', 'scripts', f), join(dir, f));
   // what the pages read: a font that is missing (the specimen shows it as failed), an SVG, and a GLB from the light 3D path
   writeFileSync(join(dir, 'fonts.css'), '@font-face { font-family: Missing; src: url("fonts/missing.woff2") format("woff2"); }');
   writeFileSync(join(dir, 'source.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><rect x="5" y="5" width="50" height="50" fill="#E8743B"/><circle cx="75" cy="30" r="20" fill="#2C6FE0"/></svg>');

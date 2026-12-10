@@ -39,7 +39,7 @@ The ad above (19 seconds, 7 scenes) was made with motlab and its skill, reviewed
 - A long talking-head take is cut at its pauses and split into scenes, with captions from a transcript.
 - Frames are encoded with WebCodecs inside the page and never leave Chrome as images. On a GPU that made motlab 2 to 4 times as fast as Remotion and HyperFrames on the [benchmark scene](#speed).
 - The viewer runs on your own server behind a domain and a password, so you can review and export from your phone.
-- Two more skills come with it: `motlab-assets` builds asset kits as code (icons, illustrations, rigged 2D characters, transitions, 3D objects with PBR textures) so every video shares one look, and `motlab-styles` holds 4,897 ready-made composable styles across 12 families (searchable, auto-pickable and combinable via `motlab styles`).
+- Two more skills come with it: `motlab-assets` builds asset kits as code (icons, illustrations, rigged 2D characters, transitions, 3D objects with baked PBR/ORM textures) so every video shares one look, and `motlab-styles` holds 4,953 ready-made composable styles across 13 families — including 3D cinematography, lighting rigs and PBR lookdev for three.js and Blender (searchable, auto-pickable and combinable via `motlab styles`).
 
 ## Watch the demo
 

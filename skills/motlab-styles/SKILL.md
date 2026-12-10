@@ -1,6 +1,6 @@
 ---
 name: motlab-styles
-description: "4,800+ ready-made, composable animation styles for motlab videos across 12 families: rules in numbers for visuals, pacing, camera, easing, type, shaders and sound, with auto-pick and multi-style combining. Guides what the user's references leave open; references and user notes always win. Use when picking, browsing, searching, combining, or authoring video styles."
+description: "4,950+ ready-made, composable animation styles for motlab videos across 13 families: rules in numbers for visuals, 3D cinematography, lighting, PBR materials, pacing, easing, type, shaders and sound, with auto-pick and multi-style combining. Guides what the user's references leave open; references and user notes always win. Use when picking, browsing, searching, combining, or authoring video styles."
 ---
 
 # motlab-styles
@@ -11,10 +11,10 @@ A style here is a direction, not a recipe to copy blindly. Its numbers keep a vi
 
 ## Discovering, picking and combining styles
 
-This skill holds **4,897 verified permissive-license styles** (MIT, Apache-2.0, BSD, ISC, CC0-1.0, Unlicense, Zlib) in `catalog/` across 12 families, 15 craft guides in `styles/`, and 12 canonical templates in `templates/`. Never dump the raw JSON catalog into chat or context — query it on demand with `motlab styles` (or `node <this-skill>/scripts/styles.mjs` when installed standalone without the CLI):
+This skill holds **4,953 verified permissive-license styles** (MIT, Apache-2.0, BSD, ISC, CC0-1.0, Unlicense, Zlib) in `catalog/` across 13 families, 16 craft guides in `styles/`, and 13 canonical templates in `templates/`. Never dump the raw JSON catalog into chat or context — query it on demand with `motlab styles` (or `node <this-skill>/scripts/styles.mjs` when installed standalone without the CLI):
 
 ```bash
-motlab styles families                                          # show all 12 families when the user asks what exists
+motlab styles families                                          # show all 13 families when the user asks what exists
 motlab styles browse 06-handdrawn-paper-riso                    # explore styles inside one family (--slot, --engine, --page)
 motlab styles search "risograph editorial"                      # search by mood, medium, effect or Indonesian/English keywords
 motlab styles pick "15s vertical cyberpunk coding reel"         # auto-pick and combine a conflict-free style stack for a brief
@@ -53,7 +53,7 @@ Styles do not have to be chosen one at a time. Combine styles across **6 composa
 5. With an asset kit (`motlab-assets`), the kit's `style.md` sets how assets are drawn and `motlab-styles` sets how scenes move and finish. Where the two disagree, ask the user.
 6. A note from the user beats any style rule. Make the change and mention which rule it broke in case they want the rest of the video to match.
 
-## Flagship styles & 12 families
+## Flagship styles & 13 families
 
 | Flagship / Family | Count | Focus | Guide & starter template |
 |---|---:|---|---|
@@ -72,6 +72,7 @@ Styles do not have to be chosen one at a time. Combine styles across **6 composa
 | `10-loaders-loop-motifs` | 294 | Seamless spinners, geometric loops, shimmers & weather icons | `styles/10-loaders-loop-motifs.md`, `templates/ui-bento-motion-2d.html` |
 | `11-dataviz-math-diagrams` | 84 | Manim math, editorial diagrams, chart morphs, KPIs & 3D globes | `styles/11-dataviz-math-diagrams.md`, `templates/dataviz-explainer-2d.html` |
 | `12-generative-audio-editorial` | 182 | Generative art, audio visualizers & Codrops editorial motion | `styles/12-generative-audio-editorial.md`, `templates/generative-audio-2d.html` |
+| `13-3d-cinematography-lookdev` | 56 | 3D camera angles/lenses, 7 lighting rigs, PBR materials & Blender Cycles | `styles/13-3d-cinematography-lookdev.md`, `templates/cinema-3d-three.html` |
 
 ## A style from a reference video
 

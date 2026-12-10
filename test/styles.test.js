@@ -15,7 +15,7 @@ const ALLOWED_SLOTS = new Set(['full', 'surface', 'structure', 'motion', 'type',
 
 test('motlab-styles catalog has 3000+ unique permissive styles with valid guides and templates', () => {
   const idx = loadIndex();
-  assert.equal(idx.families.length, 12);
+  assert.equal(idx.families.length, 13);
   assert.ok(idx.totalStyles >= 3000, `expected >= 3000 styles, got ${idx.totalStyles}`);
 
   const ids = new Set();
@@ -51,6 +51,12 @@ test('searchStyles matches English and Indonesian queries cleanly', () => {
   const id = searchStyles('iklan vertikal kertas sketsa', { limit: 8 });
   assert.ok(id.length > 0, 'Indonesian query returned matches');
   assert.ok(id.some(s => /paper|riso|sketch|reel|ad-morph/.test(s.id)), id.map(s => s.id).join(', '));
+
+  const id3d = searchStyles('kamera low angle pencahayaan dramatis brushed metal', { family: '13', limit: 10 });
+  assert.ok(id3d.some(s => s.id.startsWith('cam3d-') || s.id.startsWith('light3d-') || s.id.startsWith('pbr-')), id3d.map(s => s.id).join(', '));
+
+  const blenderStyles = searchStyles('cycles product studio', { engine: 'blender', limit: 10 });
+  assert.ok(blenderStyles.length > 0 && blenderStyles.every(s => s.engine === 'blender'), blenderStyles.map(s => s.id).join(', '));
 });
 
 test('composeStyles combines slots and resolves pixel-art vs blur conflicts', () => {
@@ -64,6 +70,16 @@ test('composeStyles combines slots and resolves pixel-art vs blur conflicts', ()
 
   const morphClash = composeStyles(['ad-morph', 'glt-crosswarp']);
   assert.ok(morphClash.resolutions.some(r => /No-cut morph/i.test(r)), morphClash.resolutions.join('; '));
+
+  const rigMix = composeStyles(['pbr-brushed-metal-anisotropic', 'cam3d-low-angle-hero-push', 'light3d-reflective-strip-luxury']);
+  assert.equal(rigMix.stack.surface, 'pbr-brushed-metal-anisotropic');
+  assert.equal(rigMix.stack.motion, 'cam3d-low-angle-hero-push');
+  assert.deepEqual(rigMix.stack.finish, ['light3d-reflective-strip-luxury']);
+  assert.equal(rigMix.resolutions.length, 0);
+
+  const rigClash = composeStyles(['light3d-deakins-single-key', 'light3d-overcast-catalog-soft']);
+  assert.ok(rigClash.resolutions.some(r => /Competing 3D lighting rigs/i.test(r)), rigClash.resolutions.join('; '));
+  assert.deepEqual(rigClash.stack.finish, ['light3d-deakins-single-key']);
 });
 
 test('pickForBrief auto-picks and combines a coherent stack with orientation detection', () => {
@@ -78,6 +94,12 @@ test('pickForBrief auto-picks and combines a coherent stack with orientation det
   const math = pickForBrief('video edukasi matematika ala 3blue1brown');
   assert.equal(math.orientation, '16:9');
   assert.ok(math.recommended.styles.some(s => s.id === 'manim-3b1b-explainer'));
+
+  const cinema3d = pickForBrief('iklan produk 3d brushed metal low angle pencahayaan dramatis');
+  const cIds = cinema3d.recommended.styles.map(s => s.id);
+  assert.ok(cIds.includes('pbr-brushed-metal-anisotropic'), cIds.join(', '));
+  assert.ok(cIds.includes('cam3d-low-angle-hero-push'), cIds.join(', '));
+  assert.equal(cinema3d.recommended.resolvedParams.angle, 'low-hero');
 });
 
 test('motlab styles CLI shortcut works for families, search, show, compose, pick and stats', () => {

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>3D Cinematography &amp; Lookdev (three.js)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+} }</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+// Family 13 canonical starter: 3D cinematography (camera3d.js) + cinematic lighting & PBR micro-detail (lookdev3d.js).
+// Deterministic pure function of t; safe for reverse-order stills and 4K export.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { frameBox, orbit, addHandheld, handheld, applyPose } from './camera3d.js';
+import { setupLightingRig, pbrMaterial } from './lookdev3d.js';
+
+const W = 1920, H = 1080, END = 6, q = new URLSearchParams(location.search), SCALE = parseFloat(q.get('scale') || '1');
+const RIG = q.get('rig') || 'studio-3pt';          // studio-3pt | reflective-strip | deakins-single-key | golden-backlight | neon-wet-noir | overcast-soft | cel-anime-rim
+const ANGLE = q.get('angle') || 'low-hero';        // front | three-quarter | low-hero | worms-eye | high-angle | overhead | profile | dutch
+const LENS_MM = parseFloat(q.get('mm') || '50');   // focal length in mm (full-frame 36x24; 50 mm gives strong low-angle parallax above floor)
+const cv = document.querySelector('#c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+const gl = new THREE.WebGLRenderer({ antialias: true });
+gl.setPixelRatio(1); gl.setSize(cv.width, cv.height, false);
+const scene = new THREE.Scene();
+setupLightingRig(THREE, scene, gl, RIG, { RoomEnvironment, RectAreaLightUniformsLib, target: [0, 0.8, 0], radius: 1.5 });
+
+// Subtle dark matte studio stage floor that catches both shadows and faint specular reflection
+const stageMat = pbrMaterial(THREE, 'matte-plastic', { color: RIG === 'overcast-soft' ? '#cfd6df' : '#14171f', roughness: RIG === 'neon-wet-noir' ? 0.22 : 0.72, detail: true, repeat: [6, 6] });
+const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), stageMat);
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+// Hero composition: painted-metal chassis, brushed-metal lens barrel, anodized dial, ceramic base
+const hero = new THREE.Group();
+const base = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.16, 96), pbrMaterial(THREE, 'anodized-alu', { color: '#2b313d', detail: true }));
+base.position.y = 0.08;
+const body = new THREE.Mesh(new RoundedBoxGeometry(1.16, 1.44, 0.52, 6, 0.12), pbrMaterial(THREE, 'painted-metal', { color: '#3b5bfd', detail: true }));
+body.position.y = 0.88;
+const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 24, 64), pbrMaterial(THREE, 'brushed-metal', { color: '#dce3ee', detail: true }));
+bezel.position.set(0, 1.02, 0.27);
+const core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 40, 32), pbrMaterial(THREE, 'gold', { detail: true }));
+core.position.set(0, 1.02, 0.18);
+const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 36), pbrMaterial(THREE, 'ceramic-glaze', { color: '#f0ebe2', detail: true }));
+accent.position.set(0.36, 1.66, 0);
+hero.add(base, body, bezel, core, accent);
+hero.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+scene.add(hero);
+
+const heroBox = new THREE.Box3().setFromObject(hero);
+const baseFrame = frameBox(heroBox, { shot: 'FS', mm: LENS_MM, angle: ANGLE, aspect: W / H, screenOffset: [0, 0.04], minEyeY: 0.14 });
+const cam = new THREE.PerspectiveCamera(baseFrame.vfov, W / H, 0.1, 100);
+
+function render(t) {
+  const pose = orbit(t, baseFrame, {
+    azFrom: baseFrame.azimuth + 16, azTo: baseFrame.azimuth - 20,
+    elFrom: baseFrame.elevation + 2, elTo: baseFrame.elevation,
+    distFrom: baseFrame.distance * 1.12, distTo: baseFrame.distance * 0.94,
+    from: 0, to: END, ease: 'trapezoid',
+  });
+  applyPose(cam, addHandheld(pose, handheld(t, { amount: 0.006, rotDeg: 0.15, speed: 1.2, seed: 7 })), { aspect: W / H });
+  gl.render(scene, cam);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(gl.domElement, 0, 0);
+}
+
+window.TOTAL = END;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (q.has('t') || window.top !== window) render(parseFloat(q.get('t') || '0'));
+  else (function tick(n) { render((n / 1000) % END); requestAnimationFrame(tick); })(0);
+  return true;
+});
+</script></body></html>

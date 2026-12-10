@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-08",
-  "totalStyles": 4897,
-  "totalSourceRepos": 174,
+  "generatedAt": "2026-12-10",
+  "totalStyles": 4953,
+  "totalSourceRepos": 188,
   "slots": {
     "full": "Complete end-to-end look covering surface, structure, motion, type and finish (can still be overridden per slot).",
     "surface": "Visual rendering medium, palette, texture, lighting and shading (pick 1 dominant surface per scene).",
@@ -23,23 +23,24 @@
   ],
   "counts": {
     "bySlot": {
-      "full": 7,
-      "structure": 1029,
+      "full": 11,
+      "structure": 1034,
       "type": 156,
-      "motion": 449,
-      "finish": 312,
-      "surface": 688,
+      "motion": 459,
+      "finish": 325,
+      "surface": 712,
       "fx": 2256
     },
     "byEngine": {
       "canvas2d": 3188,
       "svg": 190,
       "webgl2": 1362,
-      "threejs": 157
+      "threejs": 205,
+      "blender": 8
     },
     "byLicense": {
-      "MIT": 4590,
-      "Apache-2.0": 256,
+      "MIT": 4629,
+      "Apache-2.0": 273,
       "BSD-3-Clause": 4,
       "Zlib": 23,
       "ISC": 7,
@@ -249,6 +250,23 @@
         "cava-vertical-spectrum-eq",
         "triangula-lowpoly-mosaic",
         "css-doodle-mandala-grid"
+      ]
+    },
+    {
+      "id": "13-3d-cinematography-lookdev",
+      "name": "3D Cinematography, Lighting & PBR Lookdev",
+      "summary": "Real-lens 3D camera angles, framing and moves (three.js & Blender), 7 motivated lighting rigs, measured PBR materials and Cycles lookdev pipelines.",
+      "count": 56,
+      "file": "13-3d-cinematography-lookdev.json",
+      "guide": "styles/13-3d-cinematography-lookdev.md",
+      "template": "templates/cinema-3d-three.html",
+      "examples": [
+        "cam3d-low-angle-hero-push",
+        "cam3d-dolly-zoom-vertigo",
+        "light3d-reflective-strip-luxury",
+        "light3d-deakins-single-key",
+        "pbr-brushed-metal-anisotropic",
+        "blender-cycles-product-studio"
       ]
     }
   ]
