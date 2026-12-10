@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -27,5 +28,24 @@ test('a file stream closes when its request is aborted', async () => {
     assert.equal(open.size, 0, `${open.size} file streams still open after 20 aborted requests`);
   } finally {
     await server.close(); fs.createReadStream = real; syncBuiltinESMExports(); fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a pipe sink rejects instead of hanging when its writable closes under backpressure', async () => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'motlab-pipe-'));
+  const { startServer } = await import(`../src/server.js?pipe=${Date.now()}`);
+  const server = await startServer({ root: dir });
+  try {
+    // A Writable whose write() returns false (backpressure) and never drains, then closes.
+    const stream = new Writable({ highWaterMark: 1, write(_chunk, _enc, _cb) {} });
+    const sink = server.createPipeSink(stream);
+    const upload = fetch(`${server.base}/append?id=${sink.id}`, { method: 'POST', body: Buffer.alloc(64) });
+    await sleep(50);
+    stream.destroy();
+    const res = await Promise.race([upload, sleep(5000).then(() => { throw new Error('pipe sink hung'); })]);
+    assert.equal(res.status, 500);
+    await Promise.race([sink.close(), sleep(5000).then(() => { throw new Error('sink.close hung'); })]);
+  } finally {
+    await server.close(); fs.rmSync(dir, { recursive: true, force: true });
   }
 });

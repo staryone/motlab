@@ -665,6 +665,7 @@ const TEXT = {
   cancelling: ['Membatalkan…', 'Cancelling…'],
   exporting: [r => `Mengekspor ${r}`, r => `Exporting ${r}`],
   preparing: ['Menyiapkan…', 'Preparing…'],
+  waitingRender: ['Menunggu render lain selesai…', 'Waiting for another render…'],
   sceneOf: [(i, n) => `Scene ${i} dari ${n}`, (i, n) => `Scene ${i} of ${n}`],
   cancelled: ['Export dibatalkan', 'Export cancelled'],
   noResult: ['render berhenti tanpa hasil', 'the render stopped without a result'],
@@ -1982,7 +1983,10 @@ try {
         const { done, value } = await reader.read(); if (done) break;
         log += value;
         const m = [...log.matchAll(/Scene (\d+)\/(\d+)/g)].at(-1);
-        if (m && !$('stop').disabled) status(L('sceneOf', m[1], m[2]));
+        if (!$('stop').disabled) {
+          if (m) status(L('sceneOf', m[1], m[2]));
+          else if (log.includes('Waiting for another render')) status(L('waitingRender'));
+        }
       }
       const end = log.trim().split('\n').at(-1);
       if (end === 'CANCELLED') status(L('cancelled'));

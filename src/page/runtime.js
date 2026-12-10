@@ -11,7 +11,6 @@
   const fullRange = meta => meta?.decoderConfig?.colorSpace?.fullRange === true;
   const emit = (type, data = {}) => { try { window.__motlabEmit(JSON.stringify({ type, ...data })); } catch {} };
   const post = async (url, body) => { const r = await fetch(url, { method: 'POST', body }); if (!r.ok) throw new Error(`upload failed (${r.status})`); };
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   function canvas() {
     const c = document.getElementById('c');
@@ -56,8 +55,25 @@
   }
   const frameOptions = (o, keyFrame) => o.rc === 'quantizer' ? { keyFrame, [o.codec === 'hevc' ? 'hevc' : 'avc']: { quantizer: o.qp } } : { keyFrame };
 
-  // Wait until the encoder has room. The timeout keeps a dead encoder from hanging the loop.
-  const drained = enc => Promise.race([new Promise(r => enc.addEventListener('dequeue', r, { once: true })), sleep(2000)]);
+  // Fail instead of hanging forever if a hardware VideoEncoder stops draining or stalls on flush
+  // (e.g. GPU encoder sessions exhausted or driver deadlock), so the project renderer can fall back to 1 part at a time.
+  const DRAIN_STALL_MS = 15000, FLUSH_STALL_MS = 30000;
+  function withTimeout(promise, ms, message) {
+    let timer;
+    return Promise.race([
+      promise,
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error(message)), ms); }),
+    ]).finally(() => clearTimeout(timer));
+  }
+  function waitDrain(enc, failed, ms) {
+    let onDequeue;
+    const dequeued = new Promise(r => { onDequeue = r; enc.addEventListener('dequeue', r, { once: true }); });
+    return withTimeout(
+      Promise.race([dequeued, failed]),
+      ms,
+      `video encoder stalled for ${Math.round(ms / 1000)} s (queue ${enc.encodeQueueSize})`,
+    ).finally(() => enc.removeEventListener('dequeue', onDequeue));
+  }
 
   // Where encoded chunks go. 'mediabunny' muxes the MP4 inside the page and streams it out with positional writes.
   // 'raw' appends the Annex B bitstream for ffmpeg to wrap.
@@ -120,33 +136,39 @@
     if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error(`encoder config not supported: ${cfg.codec} ${cfg.hardwareAcceleration} ${cv.width}x${cv.height}`);
     const sink = await openSink(o), over = await overlayLayer(o, cv);
 
-    let chain = Promise.resolve(), queued = 0, failure = null, bytes = 0, full = false;
+    let chain = Promise.resolve(), queued = 0, failure = null, failEnc, bytes = 0, full = false;
+    const failed = new Promise((_, no) => { failEnc = no; });
+    failed.catch(() => {});
+    const recordError = e => { if (!failure) { failure = e; failEnc(e); } };
     const enc = new VideoEncoder({
       output(chunk, meta) {
         bytes += chunk.byteLength; queued++;
         if (meta?.decoderConfig) full = fullRange(meta);
-        chain = chain.then(() => failure || sink.add(chunk, meta)).then(() => { queued--; }, e => { failure ??= e; queued--; });
+        chain = chain.then(() => failure || sink.add(chunk, meta)).then(() => { queued--; }, e => { recordError(e); queued--; });
       },
-      error(e) { failure ??= e; },
+      error: recordError,
     });
     enc.configure(cfg);
 
     const t0 = performance.now(), frameUs = 1e6 / o.fps; let renderMs = 0, lastEmit = t0;
-    for (let i = 0; i < frames && !failure; i++) {
-      const r0 = performance.now();
-      await window.renderAt((o.start + i) / o.fps);
-      const src = over ? await over((o.start + i) / o.fps) : cv;
-      renderMs += performance.now() - r0;
-      const vf = new VideoFrame(src, { timestamp: Math.round(i * frameUs), duration: Math.round(frameUs) });
-      enc.encode(vf, frameOptions(o, i % o.keyInterval === 0));
-      vf.close();
-      while (enc.encodeQueueSize > 2 && !failure) await drained(enc);
-      if (queued > 32) await chain;
-      const now = performance.now();
-      if (now - lastEmit > 250 || i === frames - 1) { lastEmit = now; emit('progress', { done: i + 1 }); }
-    }
-    if (!failure) await enc.flush();
-    try { enc.close(); } catch {}
+    const drainMs = o.stallMs ?? DRAIN_STALL_MS, flushMs = o.stallMs ?? FLUSH_STALL_MS;
+    try {
+      for (let i = 0; i < frames && !failure; i++) {
+        const r0 = performance.now();
+        await window.renderAt((o.start + i) / o.fps);
+        const src = over ? await over((o.start + i) / o.fps) : cv;
+        renderMs += performance.now() - r0;
+        const vf = new VideoFrame(src, { timestamp: Math.round(i * frameUs), duration: Math.round(frameUs) });
+        enc.encode(vf, frameOptions(o, i % o.keyInterval === 0));
+        vf.close();
+        while (enc.encodeQueueSize > 2 && !failure) await waitDrain(enc, failed, drainMs);
+        if (queued > 32) await chain;
+        const now = performance.now();
+        if (now - lastEmit > 250 || i === frames - 1) { lastEmit = now; emit('progress', { done: i + 1 }); }
+      }
+      if (!failure) await withTimeout(Promise.race([enc.flush(), failed]), flushMs, `video encoder flush stalled after ${Math.round(flushMs / 1000)} s`);
+    } catch (e) { recordError(e); }
+    finally { try { enc.close(); } catch {} }
     await chain;
     if (failure) throw new Error(`encode failed: ${failure.message || failure}`);
     await sink.finish();
@@ -185,17 +207,21 @@
     const { cv, draw } = probeScene(o.width, o.height), frameUs = 1e6 / o.fps;
     // The clock starts at the WARM-th output chunk, so encoder start-up is not counted. There is no flush in the
     // middle: a hardware encoder that is flushed and then fed again stalls in headless Chrome.
-    const WARM = 6; let failure = null, bytes = 0, outs = 0, t0 = 0;
-    const enc = new VideoEncoder({ output(c) { if (++outs === WARM) { t0 = performance.now(); bytes = 0; } else bytes += c.byteLength; }, error(e) { failure ??= e; } });
+    const WARM = 6; let failure = null, failEnc, bytes = 0, outs = 0, t0 = 0;
+    const failed = new Promise((_, no) => { failEnc = no; });
+    failed.catch(() => {});
+    const recordError = e => { if (!failure) { failure = e; failEnc(e); } };
+    const enc = new VideoEncoder({ output(c) { if (++outs === WARM) { t0 = performance.now(); bytes = 0; } else bytes += c.byteLength; }, error: recordError });
+    const stallMs = o.stallMs ?? DRAIN_STALL_MS;
     try {
       enc.configure(cfg);
       for (let i = 0; i < WARM + o.frames && !failure; i++) {
         draw(i);
         const vf = new VideoFrame(cv, { timestamp: Math.round(i * frameUs), duration: Math.round(frameUs) });
         enc.encode(vf, frameOptions(o, i === 0)); vf.close();
-        while (enc.encodeQueueSize > 2 && !failure) await drained(enc);
+        while (enc.encodeQueueSize > 2 && !failure) await waitDrain(enc, failed, stallMs);
       }
-      if (!failure) await enc.flush();
+      if (!failure) await withTimeout(Promise.race([enc.flush(), failed]), stallMs, `video encoder flush stalled after ${Math.round(stallMs / 1000)} s`);
       const ms = performance.now() - t0, timed = outs - WARM;
       if (failure) return { supported: false, error: String(failure.message || failure) };
       if (timed < 1) return { supported: false, error: `encoder returned ${outs} of ${WARM + o.frames} frames` };

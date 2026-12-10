@@ -4,7 +4,7 @@
 // "duration": 0.6, "ease": "inOutCubic", "params": {} } }: the previous scene turns into it over that time, so the two
 // overlap and the video is that much shorter. Audio files are mixed at their start time (seconds) and volume (1 = as is).
 // An audio entry may also be a video file (its sound is used), with optional "from" (seconds into the file) and "duration".
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { freemem, availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -14,7 +14,7 @@ import { finalize, probeVideo, run } from './ffmpeg.js';
 import { parseOverlays, placeOverlays } from './page/overlays.js';
 import { findTransition, isTransitionFile, layerFrames, parseTransition, transitionHead, transitionOverlap, transitionProgress, transitionTail } from './page/transitions.js';
 import { cacheDir } from './probe.js';
-import { readPageInfo, renderShot, renderVideo } from './render.js';
+import { readPageInfo, renderShot, renderVideo, withRenderLock } from './render.js';
 import { startServer } from './server.js';
 
 // How many parts render at once without --parallel: 3, fewer on a smaller machine. On the test laptop (16 threads) a
@@ -90,7 +90,14 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
   const partExt = codec === 'prores4444' ? 'mov' : 'mp4';
   dir = root; out = resolve(out || join(dir, 'out', `${name}.${partExt}`));
   if (codec === 'prores4444' && !out.toLowerCase().endsWith('.mov')) throw new Error(`--codec prores4444 writes a .mov file, not ${out}`);
-  const tmp = mkdtempSync(join(tmpdir(), 'motlab-project-')), partial = out + '.part';
+  const scenes = projectScenes(p, dir);
+  if (only && only.some(n => !Number.isInteger(n) || n < 1 || n > scenes.length))
+    throw new Error(`--only takes scene numbers from 1 to ${scenes.length}`);
+  const overlays = parseOverlays(p.overlays, scenes.length);
+  for (const o of overlays) if (!existsSync(join(dir, o.layer))) throw new Error(`the overlay file ${o.layer} does not exist`);
+  signal?.throwIfAborted();
+  return withRenderLock(async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'motlab-project-')), partial = `${out}.${process.pid}.${randomBytes(4).toString('hex')}.part`;
   // A small pool of headless Chrome processes shared across parts, opening a fresh tab per part instead of
   // cold-starting Chrome for every scene and transition. A Chrome that hits an error or abort is closed, not reused.
   // Each part gets a server of its own, so the files it served are that part's and no other part's: parts render
@@ -114,7 +121,7 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     jobSignal.addEventListener('abort', onAbort, { once: true });
     let ok = false;
     try {
-      const res = await renderVideo({ ...opts, browser: chrome, signal: jobSignal });
+      const res = await renderVideo({ ...opts, browser: chrome, signal: jobSignal, _locked: true });
       ok = true;
       return res;
     } finally {
@@ -128,10 +135,8 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     // can be joined without re-encoding.
     // A transition is a part of its own between the two scenes: their overlapping frames, mixed by
     // __motlab/transition.html, and left out of the scenes' own parts.
-    const parts = [], scenes = projectScenes(p, dir), same = () => parts[0] && { encoder: parts[0].hw ? 'hw' : 'sw', codec: parts[0].codec };
+    const parts = [], same = () => parts[0] && { encoder: parts[0].hw ? 'hw' : 'sw', codec: parts[0].codec };
     const used = new Set();   // the cache keys this render used, for pruning the ones it did not
-    if (only && only.some(n => !Number.isInteger(n) || n < 1 || n > scenes.length))
-      throw new Error(`--only takes scene numbers from 1 to ${scenes.length}`);
     const cacheRoot = join(cacheDir(), 'parts', createHash('sha256').update(file).digest('hex').slice(0, 16));
     const hash = f => createHash('sha256').update(readFileSync(join(dir, f))).digest('hex');
     const hashes = scenes.map(s => hash(s.file));
@@ -163,8 +168,6 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
 
     // Overlays (src/page/overlays.js) are drawn into the parts they show in. Placing them takes every scene's length,
     // so a project with overlays reads those first: from the cached part when there is one, else from the page.
-    const overlays = parseOverlays(p.overlays, scenes.length);
-    for (const o of overlays) if (!existsSync(join(dir, o.layer))) throw new Error(`the overlay file ${o.layer} does not exist`);
     let placed = [];
     if (overlays.length) {
       // One server for the pre-scan: it only reads lengths, so what it serves is thrown away with it.
@@ -179,11 +182,16 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
             // file can change TOTAL, so a stale length would place every overlay wrong. Check before learn.
             if (m?.pageFrames && !depsChanged(m)) { learn(i, m.pageFrames); continue; }
             const chrome = await takeChrome();
+            let ok = false;
             try {
               const info = await readPageInfo({ page: join(dir, scenes[i].file), root: dir, server, browser: chrome, scale, signal });
               if (!(info.total > 0)) throw new Error(`${scenes[i].file}: window.TOTAL must be a positive number of seconds`);
               learn(i, frameCount(info.total, p.fps));
-            } finally { idleChromes.push(chrome); }
+              ok = true;
+            } finally {
+              if (ok && !signal?.aborted && allChromes.has(chrome)) idleChromes.push(chrome);
+              else { allChromes.delete(chrome); await chrome.close(); }
+            }
           }
         }));
       } finally { await server.close(); }
@@ -231,11 +239,13 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
         // The files this render served, fingerprinted now, so a later --only can tell when one changed.
         // A part that failed never gets here, so a partial list is never stored as complete.
         const deps = (summary.deps || []).map(f => depFingerprint(f)).filter(Boolean);
+        const manifest = join(cacheRoot, k + '.json'), tmpManifest = `${manifest}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
         mkdirSync(cacheRoot, { recursive: true });
-        writeFileSync(join(cacheRoot, k + '.json'), JSON.stringify({ key: k, codec: summary.codec, hw: summary.hw, fullRange: summary.fullRange,
+        writeFileSync(tmpManifest, JSON.stringify({ key: k, codec: summary.codec, hw: summary.hw, fullRange: summary.fullRange,
           width: summary.width, height: summary.height, frames: summary.frames, pageFrames: summary.pageFrames, duration: summary.duration,
           ...(deps.length ? { deps } : {}),
           ...(summary.startRead ? { startRead: true, sceneStart: summary.sceneStart } : {}), ...keep }));
+        try { renameSync(tmpManifest, manifest); } catch (e) { rmSync(tmpManifest, { force: true }); throw e; }
       } catch (e) { log(`(could not save the cached part: ${e.message})`); }
       return summary;
     };
@@ -328,7 +338,7 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     mkdirSync(dirname(out), { recursive: true });
     if (parts.some(s => s.fullRange !== parts[0].fullRange)) throw new Error('the scenes were encoded with different colour ranges');
     await finalize({ inputs: parts.map(s => s.out), codec: parts[0].codec, fps: p.fps, audio, out: partial, duration, tmp, signal, fullRange: parts[0].fullRange });
-    rmSync(out, { force: true }); renameSync(partial, out);
+    renameSync(partial, out);
     // Parts from earlier edits that this render did not use would pile up: one scene edited three times leaves
     // three versions of its part. A finished render clears out the ones it did not use.
     let pruned = 0;
@@ -342,6 +352,7 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
     await Promise.all([closingChromes, closeChromes()]);
     rmSync(partial, { force: true }); rmSync(tmp, { recursive: true, force: true });
   }
+  }, { signal, log });
 }
 
 // Stills of a project at times of the video, as the render draws them there: the scene or the transition, with

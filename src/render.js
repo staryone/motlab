@@ -1,6 +1,7 @@
 // The three render modes. A page is opened in headless Chrome, checked against the contract, then driven by the
 // in-page runtime (src/page/runtime.js).
-import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -10,10 +11,79 @@ import { attachPage, findChrome, launchChrome } from './chrome.js';
 import { frameCount, splitFrames } from './codecs.js';
 import { hasMediabunny } from './doctor.js';
 import { finalize, probeVideo, spawnProres } from './ffmpeg.js';
-import { label, rate, selectEncoder } from './probe.js';
+import { cacheDir, label, rate, selectEncoder } from './probe.js';
 import { startServer } from './server.js';
 
 const RUNTIME = readFileSync(new URL('./page/runtime.js', import.meta.url), 'utf8');
+
+const heldLocks = new Set();
+process.on('exit', () => { for (const release of heldLocks) release(); });
+
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+function readLock(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function lockStale(file, owner) {
+  if (owner) return !pidAlive(owner.pid);
+  try { return Date.now() - statSync(file).mtimeMs > 5000; } catch { return false; }
+}
+
+// One render at a time across processes (CLI `motlab render` / `motlab video` and the viewer's Export), so concurrent
+// renders do not contend for GPU hardware encoder sessions or clobber the shared part cache.
+// The lock lives inside cacheDir(), so tests with separate MOTLAB_CACHE_DIRs stay isolated.
+// A lock left behind by a crashed or killed process is reclaimed once its PID is gone.
+export async function withRenderLock(fn, { signal, log = () => {} } = {}) {
+  signal?.throwIfAborted();
+  const dir = cacheDir(), lock = join(dir, 'render.lock'), reclaim = lock + '.reclaim';
+  const token = `${process.pid}-${randomBytes(6).toString('hex')}`;
+  const payload = JSON.stringify({ pid: process.pid, token, at: Date.now() });
+  mkdirSync(dir, { recursive: true });
+  let warned = false;
+  for (;;) {
+    signal?.throwIfAborted();
+    try {
+      writeFileSync(lock, payload, { flag: 'wx' });
+      break;
+    } catch (e) {
+      if (e.code === 'ENOENT') { mkdirSync(dir, { recursive: true }); continue; }
+      if (e.code !== 'EEXIST') throw e;
+      const owner = readLock(lock);
+      if (lockStale(lock, owner)) {
+        // Guard stale-lock removal with an atomic mkdir so two reclaimers cannot delete a newly acquired live lock.
+        let got = false;
+        try { mkdirSync(reclaim); got = true; }
+        catch (re) {
+          if (re.code === 'EEXIST') {
+            try { if (Date.now() - statSync(reclaim).mtimeMs > 5000) rmSync(reclaim, { recursive: true, force: true }); } catch {}
+          }
+        }
+        if (got) {
+          try { if (lockStale(lock, readLock(lock))) rmSync(lock, { force: true }); }
+          finally { rmSync(reclaim, { recursive: true, force: true }); }
+          continue;
+        }
+        await sleep(50, undefined, { signal });
+        continue;
+      }
+      if (!warned) {
+        warned = true;
+        log(`Waiting for another render${owner?.pid ? ` (pid ${owner.pid})` : ''} to finish...`);
+      }
+      await sleep(250, undefined, { signal });
+    }
+  }
+  const release = () => {
+    heldLocks.delete(release);
+    try { if (readLock(lock)?.token === token) rmSync(lock, { force: true }); } catch {}
+  };
+  heldLocks.add(release);
+  try { return await fn(); } finally { release(); }
+}
 
 // Without --root, a page is served from the nearest folder above it that holds a project.json, the folder the viewer
 // serves, so a scene can load ../ files; a page outside a project is served from its own folder.
@@ -86,8 +156,10 @@ async function readInfo(page, log) {
 
 export async function renderVideo(o) {
   const log = o.log || console.log, fps = o.fps ?? 24, scale = o.scale ?? 2, workers = Math.max(1, o.workers ?? 1), started = Date.now();
-  const { root, url } = locate(o), out = resolve(o.out), part = out + '.part';   // written here first, renamed when complete
+  const { root, url } = locate(o), out = resolve(o.out), part = `${out}.${process.pid}.${randomBytes(4).toString('hex')}.part`;   // written here first, renamed when complete
   if (o.codec === 'prores4444' && !out.toLowerCase().endsWith('.mov')) throw new Error(`--codec prores4444 writes a .mov file, not ${out}`);
+  o.signal?.throwIfAborted();
+  if (!o._locked) return withRenderLock(() => renderVideo({ ...o, _locked: true }), { signal: o.signal, log });
   const ownServer = !o.server, server = o.server || await startServer({ root }), tmp = mkdtempSync(join(tmpdir(), 'motlab-render-'));
   let pages = [];
   // o.signal (an AbortSignal) stops the render: closing Chrome (or its tab) rejects whatever the render is waiting on.
@@ -181,9 +253,9 @@ export async function renderVideo(o) {
       }
     }
     if (o.progress !== false && process.stdout.isTTY) process.stdout.write('\r');
-    rmSync(out, { force: true }); renameSync(part, out);
+    renameSync(part, out);
 
-    const v = await probeVideo(out), wantDur = frames / fps;
+    const v = await probeVideo(out, o.signal), wantDur = frames / fps;
     const muxLabel = prores
       ? `RGBA pipe to ffmpeg prores_ks${ranges.length > 1 ? ` (concat of ${ranges.length} parts)` : ''}${o.audio ? ' with PCM audio' : ''}`
       : `${res.mux === 'raw' ? 'raw bitstream' : 'Mediabunny in the page'}, then ffmpeg -c copy${ranges.length > 1 ? ` (concat of ${ranges.length} parts)` : ''}${o.audio ? ' with audio' : ''}`;
