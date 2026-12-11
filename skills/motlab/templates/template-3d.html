@@ -63,6 +63,7 @@ function camera(t) {
   return {
     eye: [distance * Math.sin(angle), 110 * Math.sin(angle), distance * Math.cos(angle)], target,
     fov: 34, focus: distance, aperture: 0.3, fog: { near: 2400, far: 6500, color: [0.025, 0.03, 0.035] },
+    lighting: { keyDir: [0.62, 0.56, 0.55], keyColor: [0.88, 0.87, 0.85], fillColor: [0.24, 0.28, 0.35], rimColor: [0.95, 0.96, 1], rimStrength: 0.3, ambient: [0.16, 0.17, 0.2] },
   };
 }
 // The panels at time t. bias lifts a panel in the draw order, for things stacked close together.

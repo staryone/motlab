@@ -12,9 +12,12 @@ blender.exe` on Windows, `/Applications/Blender.app/Contents/MacOS/Blender` on a
 
 All in `scripts/blender/`, plain Python files to copy next to the project's assets:
 
-- `kit.py` runs inside Blender: an empty scene, Cycles on whatever GPU the machine has, materials, one area light, a
-  camera, importing meshes and models, the flat look, and the render loop that keys every frame and skips frames
-  already on disk.
+- `kit.py` runs inside Blender: an empty scene, Cycles on whatever GPU the machine has, AgX or Khronos PBR Neutral colour
+  management, PBR procedural materials (`pbr_mat`) and simple materials (`mat`), 7 named lighting rigs (`light_rig`),
+  Kelvin colour (`kelvin_to_rgb`), HDRI/sky/volumetric world helpers (`hdri_world`, `sky_world`, `volumetric_haze`),
+  light linking (`link_light`), real-lens framing and deterministic camera poses (`set_lens`, `frame_bounds`,
+  `orbit_pose`, `dolly_pose`, `dolly_zoom_pose`, `handheld_offset`), importing meshes and models, the flat look, and the
+  render loop that keys every frame and skips frames already on disk.
 - `tracks.py`: smooth curves for moves (`mono`, `tracks`) that never overshoot, so a move cannot wobble back.
 - `mesh_from_sdf.py` runs in plain Python (numpy and scipy): describe a shape as a distance function and get a smooth
   quad mesh as `.npz`, which `kit.load_npz()` reads.
@@ -90,11 +93,23 @@ Things that go wrong with distance-function meshes:
 
 ## Light and camera
 
-- One light: `kit.key_light(position, size, power, target)` is a large soft area light, and `kit.setup` gives a world
-  that is almost black. One source with a dark surround is most of the photographed look.
-- Long focal lengths (70 to 90 mm) keep proportions calm and let the camera move in close for details.
-- Give each move a single curve from `tracks.py` from start to end. Two curves joined in the middle leave a jolt in
-  speed even when the positions match; render the frames around a join to check.
+See `references/cinematography-3d.md` and `references/lookdev-lighting-pbr.md` for shot sizes, angle geometry, lens optics,
+lighting contrast ratios, Kelvin values and PBR material priors shared between three.js and Blender.
+
+- Named lighting rigs: call `kit.light_rig(preset, target, radius)` with `'studio-3pt'`, `'reflective-strip'`,
+  `'deakins-single-key'`, `'golden-backlight'`, `'neon-wet-noir'`, `'overcast-soft'` or `'cel-anime-rim'`. For a single
+  soft studio source on a near-black world, `kit.key_light(position, size, power, target)` remains available. Add an
+  HDRI with `kit.hdri_world(path, strength, rotation_z_deg)`, physical sky with `kit.sky_world(...)`, subtle depth
+  haze with `kit.volumetric_haze(...)`, or per-object light linking with `kit.link_light(...)`.
+- PBR surfaces: use `kit.pbr_mat(name, preset, base=..., rough_var=0.12, bump=0.06, edge_wear=0.0)` so surfaces carry
+  micro-roughness breakup and subtle bump instead of sterile uniform CG gloss. Pass `view='Khronos PBR Neutral'` to
+  `kit.setup(...)` when exact brand/product albedo fidelity matters more than filmic highlight roll-off (`'AgX'`).
+- Lenses and framing: use `kit.set_lens(cam, mm=85, fstop=4.0, focus_target=hero)` and `kit.frame_bounds(cam, [hero], shot='FS', angle='three-quarter', mm=85)`
+  to frame accurately by bounding box instead of eyeballing coordinates. Long focal lengths (70 to 90 mm) keep product
+  proportions calm; wide lenses (24 to 35 mm) dramatise architecture and low-angle reveals.
+- Give each move a single smooth curve (`tracks.py` or `kit.orbit_pose` / `kit.dolly_pose` / `kit.dolly_zoom_pose` /
+  `kit.handheld_offset`). Two curves joined in the middle leave a jolt in speed even when the positions match; render
+  the frames around a join to check.
 - Choose the camera path for the moment that matters: by then the side people recognise the product by should face
   the lens.
 - The render keys every object passed to `kit.render` on every frame, with motion blur over half a frame.

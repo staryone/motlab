@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Search, browse, auto-pick and compose motlab-styles (4,897+ permissive open-source animation styles).
+// Search, browse, auto-pick and compose motlab-styles (4,950+ permissive open-source animation styles).
 // Zero external dependencies; runs standalone (`node styles.mjs ...`) and through `motlab styles ...`.
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -12,7 +12,7 @@ const CATALOG_DIR = join(SKILL_ROOT, 'catalog');
 
 const USAGE = `motlab styles: browse, search, auto-pick and combine ready-made animation styles.
 
-  motlab styles families [--json]                                  list all 12 style families and counts
+  motlab styles families [--json]                                  list all 13 style families and counts
   motlab styles browse <family> [--slot s] [--engine e] [--limit 30] [--page 1] [--json]
                                                                    browse styles inside one family (id, number or keyword)
   motlab styles search <query> [--family f] [--slot s] [--engine e] [--limit 12] [--json]
@@ -73,6 +73,35 @@ const SYNONYMS = {
   selebrasi: ['confetti', 'fireworks', 'celebration', 'burst'],
   cetak: ['print', 'risograph', 'halftone', 'editorial', 'mono'],
   brutalis: ['neobrutalism', 'brutalism', 'bold', 'hard-shadow'],
+  kamera: ['camera', 'angle', 'lens', 'orbit', 'dolly', 'cinematography', '3d'],
+  sudut: ['angle', 'camera', 'three-quarter', 'cinematography'],
+  angle: ['angle', 'camera', 'three-quarter', 'cinematography'],
+  overhead: ['overhead', 'top-down', 'flatlay', 'knolling'],
+  lensa: ['lens', '85mm', '50mm', '35mm', '24mm', '135mm', 'macro', 'telephoto'],
+  pencahayaan: ['lighting', 'lighting-rig', 'studio', 'key', 'rim', 'deakins', 'cinematic'],
+  cahaya: ['lighting', 'lighting-rig', 'studio', 'rim', 'backlight', 'volumetric'],
+  lighting: ['lighting', 'lighting-rig', 'studio', 'deakins', 'rim', 'reflective'],
+  bayangan: ['shadow', 'low-key', 'chiaroscuro', 'dramatic', 'lighting'],
+  tekstur: ['texture', 'pbr', 'material', 'brushed', 'wood', 'concrete', 'fabric'],
+  texture: ['texture', 'pbr', 'material', 'roughness', 'normal', 'micro'],
+  material: ['material', 'pbr', 'texture', 'metal', 'glass', 'ceramic', 'fabric'],
+  pbr: ['pbr', 'material', 'texture', 'metal', 'roughness', 'lookdev'],
+  blender: ['blender', 'cycles', 'photoreal', 'agx', 'lookdev', '3d'],
+  sinematik: ['cinematic', 'deakins', 'lighting', 'camera', 'dolly', 'dramatic'],
+  cinematic: ['cinematic', 'deakins', 'lighting', 'camera', 'dolly', 'dramatic'],
+  dramatis: ['dramatic', 'deakins', 'chiaroscuro', 'low-key', 'single-key', 'low-angle'],
+  realistis: ['photoreal', 'pbr', 'cycles', 'blender', 'studio', 'material'],
+  studio: ['studio', '3-point', 'reflective', 'softbox', 'product', 'lighting'],
+  keramik: ['ceramic', 'porcelain', 'glaze', 'pbr'],
+  kayu: ['wood', 'timber', 'grain', 'varnish', 'pbr'],
+  beton: ['concrete', 'stone', 'weathered', 'pbr'],
+  '2.5d': ['2.5d', 'gl3d', 'multiplane', 'parallax', 'cards', 'depth'],
+  '25d': ['2.5d', 'gl3d', 'multiplane', 'parallax', 'cards', 'depth'],
+  parallax: ['parallax', 'multiplane', '2.5d', 'depth', 'layers'],
+  paralaks: ['parallax', 'multiplane', '2.5d', 'depth', 'layers'],
+  kartu: ['card', 'cards', 'gl3d', '2.5d', 'bevel', 'ui'],
+  sorot: ['spotlight', 'sweep', 'shafts', 'lighting', 'dramatic'],
+  kilau: ['sheen', 'sweep', 'bevel', 'foil', 'brushed'],
   '9:16': ['9:16', 'vertical', 'reel', 'shorts', 'portrait'],
   '16:9': ['16:9', 'landscape', 'widescreen'],
   '1:1': ['1:1', 'square'],
@@ -94,6 +123,19 @@ const CORE_BOOST_IDS = new Set([
   'spring-wobbly-playful', 'anti-slop-cinematic-polish', 'codrops-blur-to-sharp-type', 'codrops-lcd-type-shuffle',
   'rough-annot-highlight', 'rough-annot-underline', 'brush-watercolor-bleed', 'gen-swiss-poster-typo',
   'gen-bauhaus-grid-blocks', 'three-glass-transmission-studio', 'three-matte-clay-minimal',
+  'cam3d-three-quarter-hero-85mm', 'cam3d-low-angle-hero-push', 'cam3d-product-orbit-85mm',
+  'cam3d-dolly-zoom-vertigo', 'cam3d-overhead-flatlay-crane', 'cam3d-macro-detail-slider-105mm',
+  'light3d-studio-3pt-clean', 'light3d-reflective-strip-luxury', 'light3d-deakins-single-key',
+  'light3d-golden-backlight-rim', 'light3d-neon-wet-noir', 'light3d-overcast-catalog-soft',
+  'pbr-brushed-metal-anisotropic', 'pbr-painted-metal-carcoat', 'pbr-ceramic-clearcoat-glaze',
+  'pbr-frosted-glass-etched', 'pbr-velvet-deep-sheen', 'pbr-matte-clay-microbump',
+  'blender-cycles-product-studio', 'blender-cycles-reflective-strip', 'blender-cycles-deakins-noir',
+  'blender-pbr-neutral-turntable',
+  'cam25d-multiplane-parallax-slider', 'cam25d-multiplane-dolly-zoom-vertigo', 'cam25d-gl3d-card-orbit-85mm',
+  'cam25d-gl3d-low-hero-cards', 'cam25d-cloner-depth-echo',
+  'light2d-spotlight-pendulum-sweep', 'light2d-sheen-sweep-crown', 'light2d-deakins-window-shafts',
+  'light2d-golden-violet-shadows', 'light2d-studio-3pt-gl3d-cards',
+  'tex2d-tactile-paper-cardstock', 'tex2d-brushed-foil-card', 'tex2d-frosted-glass-panel',
 ]);
 
 let _indexCache = null;
@@ -268,6 +310,13 @@ export function composeStyles(ids) {
   if (slots.finish.length > 2) {
     warnings.push(`${slots.finish.length} finish layers stacked (${slots.finish.map(x => x.id).join(', ')}): cap active post-FX overlays to at most 2 per scene to prevent visual clutter.`);
   }
+  const lightRigs = activeAll.filter(s => (s.conflicts || []).includes('competing-lighting-rig') || (s.tags || []).includes('lighting-rig'));
+  if (lightRigs.length > 1) {
+    const kept = lightRigs[0];
+    const dropped = lightRigs.slice(1);
+    resolutions.push(`Competing 3D lighting rigs (${lightRigs.map(x => x.id).join(' vs ')}): keeping "${kept.id}" as active rig; use ${dropped.map(x => `"${x.id}"`).join(', ')} in a separate shot.`);
+    slots.finish = slots.finish.filter(s => s.id === kept.id || !dropped.some(d => d.id === s.id));
+  }
   if (slots.fx.length > 3) {
     warnings.push(`${slots.fx.length} FX layers stacked: keep at most 1 ambient backdrop + 1 transition + 1 payoff accent active at a time.`);
   }
@@ -346,18 +395,20 @@ export function pickForBrief(brief, { orient = null } = {}) {
   }
 
   // 2. Structure & pacing: honor 9:16 safe-zone reel framing when vertical, else pick top structure
+  const isCamStyle = id => id.startsWith('cam3d-') || id.startsWith('cam25d-');
+  const bestCam = topAll.find(s => isCamStyle(s.id) && s._score >= Math.max(26, topScore * 0.45));
   const hasFullStructure = chosen.some(c => c.slot === 'full' || c.slot === 'structure');
   if (detectedOrient === '9:16' && !chosenIds.has('kinetic-reel')) {
     const kr = findStyleById('kinetic-reel');
     if (kr) { chosen.push({ ...kr, slot: chosen.some(c => c.slot === 'full') ? 'structure' : 'full', _score: 40 }); chosenIds.add(kr.id); }
   } else if (!hasFullStructure) {
-    pickOne(s => s.slot === 'structure' && s._score >= Math.max(24, topScore * 0.45));
+    pickOne(s => s.slot === 'structure' && s._score >= Math.max(24, topScore * 0.45) && (!isCamStyle(s.id) || s.id === bestCam?.id));
   }
 
   // 3. Secondary composable layers (only add when strongly matched to the brief — no random weak matches)
   const minSecondary = Math.max(26, topScore * 0.45);
   pickOne(s => s.slot === 'type' && s._score >= minSecondary && !/newsletter/i.test(s.id));
-  pickOne(s => s.slot === 'motion' && s._score >= minSecondary);
+  pickOne(s => s.slot === 'motion' && s._score >= minSecondary && (!isCamStyle(s.id) || !chosen.some(c => isCamStyle(c.id))));
   pickOne(s => s.slot === 'fx' && s._score >= Math.max(30, topScore * 0.50) && !/promo-code|coupon|pricing/i.test(s.id));
   const finishHit = topAll.find(s =>
     s.slot === 'finish' &&

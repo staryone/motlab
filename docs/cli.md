@@ -143,7 +143,7 @@ motlab styles compose risograph-spot-overprint kinetic-reel film-grain-16mm-orga
 motlab styles show ad-morph pixel-art
 ```
 
-`motlab styles` runs `skills/motlab-styles/scripts/styles.mjs` over the 4,897-style catalog in `skills/motlab-styles/catalog/` (12 families, adapted from 174 verified permissive open-source repositories). `pick` auto-selects and combines a conflict-free style stack for a natural-language brief in English or Indonesian (detecting `16:9`, `9:16` or `1:1`), and `compose` merges styles across slots (`full`, `surface`, `structure`, `motion`, `type`, `fx`, `finish`) while enforcing precedence (`user references > surface > structure > motion / type > fx / finish`) and flagging technical clashes such as hard pixel grids against blur. Pass `--json` to any subcommand for machine-readable output.
+`motlab styles` runs `skills/motlab-styles/scripts/styles.mjs` over the 4,973-style catalog in `skills/motlab-styles/catalog/` (13 families, adapted from 192 verified permissive open-source repositories). `pick` auto-selects and combines a conflict-free style stack for a natural-language brief in English or Indonesian (detecting `16:9`, `9:16` or `1:1`), and `compose` merges styles across slots (`full`, `surface`, `structure`, `motion`, `type`, `fx`, `finish`) while enforcing precedence (`user references > surface > structure > motion / type > fx / finish`) and flagging technical clashes such as hard pixel grids against blur or competing lighting rigs. Pass `--json` to any subcommand for machine-readable output.
 
 ## Options
 

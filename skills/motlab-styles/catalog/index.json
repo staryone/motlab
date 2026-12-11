@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-08",
-  "totalStyles": 4897,
-  "totalSourceRepos": 174,
+  "generatedAt": "2026-12-11",
+  "totalStyles": 4973,
+  "totalSourceRepos": 192,
   "slots": {
     "full": "Complete end-to-end look covering surface, structure, motion, type and finish (can still be overridden per slot).",
     "surface": "Visual rendering medium, palette, texture, lighting and shading (pick 1 dominant surface per scene).",
@@ -23,23 +23,24 @@
   ],
   "counts": {
     "bySlot": {
-      "full": 7,
-      "structure": 1029,
+      "full": 11,
+      "structure": 1035,
       "type": 156,
-      "motion": 449,
-      "finish": 312,
-      "surface": 688,
+      "motion": 466,
+      "finish": 332,
+      "surface": 717,
       "fx": 2256
     },
     "byEngine": {
-      "canvas2d": 3188,
+      "canvas2d": 3203,
       "svg": 190,
-      "webgl2": 1362,
-      "threejs": 157
+      "webgl2": 1367,
+      "threejs": 205,
+      "blender": 8
     },
     "byLicense": {
-      "MIT": 4590,
-      "Apache-2.0": 256,
+      "MIT": 4637,
+      "Apache-2.0": 285,
       "BSD-3-Clause": 4,
       "Zlib": 23,
       "ISC": 7,
@@ -249,6 +250,23 @@
         "cava-vertical-spectrum-eq",
         "triangula-lowpoly-mosaic",
         "css-doodle-mandala-grid"
+      ]
+    },
+    {
+      "id": "13-3d-cinematography-lookdev",
+      "name": "2D/2.5D & 3D Cinematography, Lighting & Lookdev",
+      "summary": "Optical multiplane 2D/2.5D cameras, lit gl3d.js panel stages, real-lens 3D camera angles & moves (three.js & Blender), 7 motivated lighting rigs and tactile/PBR surface craft.",
+      "count": 76,
+      "file": "13-3d-cinematography-lookdev.json",
+      "guide": "styles/13-3d-cinematography-lookdev.md",
+      "template": "templates/cinema-25d-stage.html",
+      "examples": [
+        "cam25d-multiplane-dolly-zoom-vertigo",
+        "cam25d-gl3d-low-hero-cards",
+        "cam3d-low-angle-hero-push",
+        "light2d-deakins-window-shafts",
+        "light3d-reflective-strip-luxury",
+        "pbr-brushed-metal-anisotropic"
       ]
     }
   ]

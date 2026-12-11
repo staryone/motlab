@@ -12,67 +12,69 @@
 } }</script>
 </head><body><canvas id="c"></canvas>
 <script type="module">
-// three.js starter for real 3D: a model (GLB/glTF) or a placeholder box on a shadow floor, one continuous camera,
-// and a 2D title drawn over it. three.js draws into its own WebGL canvas, which is copied onto canvas #c, so #c is
-// an ordinary 2D canvas like in every other scene and 2D overlays use the same code as the 2D template.
-// Everything is a function of t: model animations go through mixer.setTime(t), never a THREE.Clock.
+// three.js starter for real 3D: a model (GLB/glTF) or a placeholder hero on a shadow floor, real-lens framing and
+// deterministic camera moves via camera3d.js, motivated lighting & procedural PBR via lookdev3d.js, and a 2D title
+// drawn over #c. Everything is a pure function of t: animations use mixer.setTime(t), never a THREE.Clock.
 // Page contract: renderAt(t), TOTAL, ready, ?t=, ?scale=. three.js comes from the CDN, so a render needs the network.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { frameBox, orbit, applyPose, lerp, prog, outExpo, outCubic } from './camera3d.js';
+import { setupLightingRig, pbrMaterial } from './lookdev3d.js';
 
 const W = 1920, H = 1080, END = 6, q = new URLSearchParams(location.search), SCALE = parseFloat(q.get('scale') || '1');
-const MODEL = '';               // a .glb or .gltf next to the page, e.g. 'models/product.glb'; empty = the placeholder box
+const MODEL = '';               // a .glb or .gltf next to the page, e.g. 'models/product.glb'; empty = placeholder hero
+const RIG = 'studio-3pt';       // studio-3pt | reflective-strip | deakins-single-key | golden-backlight | neon-wet-noir | overcast-soft | cel-anime-rim
+const LENS_MM = 85;             // 85 mm default for product framing; see references/cinematography-3d.md
 const SUB = 1, SHUTTER = 0.5 / 30;   // sub-frames per frame; 8 to 12 average into motion blur on fast moves (costs SUB renders)
 const cv = document.querySelector('#c'), ctx = cv.getContext('2d');
 cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
-const clamp01 = v => Math.min(1, Math.max(0, v));
-const lerp = (a, b, k) => a + (b - a) * k;
-const prog = (t, from, to) => clamp01((t - from) / (to - from));
-const outExpo = k => (k = clamp01(k)) >= 1 ? 1 : 1 - Math.pow(2, -10 * k), outCubic = k => 1 - Math.pow(1 - clamp01(k), 3);
-const sine = k => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(k));
 
 // ---- the 3D world ----
 const gl = new THREE.WebGLRenderer({ antialias: true });
 gl.setPixelRatio(1); gl.setSize(cv.width, cv.height, false);
-gl.toneMapping = THREE.ACESFilmicToneMapping; gl.outputColorSpace = THREE.SRGBColorSpace;
-gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;   // three 0.186 removed PCFSoftShadowMap and falls back to this with a warning
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#0b0d10');
-scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture;   // soft studio light
-const key = new THREE.DirectionalLight('#ffffff', 2.4); key.position.set(3, 6, 4); key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 }); key.shadow.radius = 6;
-scene.add(key);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.32 }));
+const scene = new THREE.Scene();
+setupLightingRig(THREE, scene, gl, RIG, { RoomEnvironment, target: [0, 0.75, 0], radius: 1.4 });
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.36 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+const cam = new THREE.PerspectiveCamera(20, W / H, 0.1, 100);
 const rig = new THREE.Group(); scene.add(rig);   // the hero turns and rises inside this; the model itself stays as loaded
-let mixer = null;
+let mixer = null, baseFrame = null;
 
 async function load() {
   let hero;
   if (!MODEL) {
-    hero = new THREE.Mesh(new RoundedBoxGeometry(1.1, 1.6, 0.45, 6, 0.12), new THREE.MeshPhysicalMaterial({ color: '#4E3BFF', roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.15 }));
+    hero = new THREE.Group();
+    const body = new THREE.Mesh(new RoundedBoxGeometry(1.08, 1.6, 0.44, 6, 0.12), pbrMaterial(THREE, 'painted-metal', { color: '#4E3BFF', detail: true }));
+    const accent = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 24, 64), pbrMaterial(THREE, 'brushed-metal', { color: '#dde3ec', detail: true }));
+    accent.position.set(0, 0.2, 0.23);
+    hero.add(body, accent);
   } else {
     const gltf = await new GLTFLoader().loadAsync(MODEL);
     hero = gltf.scene;
     if (gltf.animations.length) { mixer = new THREE.AnimationMixer(hero); for (const clip of gltf.animations) mixer.clipAction(clip).play(); }
   }
-  hero.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  hero.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   if (mixer) mixer.setTime(0);   // measure the model in its first pose
   const box = new THREE.Box3().setFromObject(hero), size = box.getSize(new THREE.Vector3());   // fit to 1.6 units, standing on the floor
   hero.scale.multiplyScalar(1.6 / Math.max(size.x, size.y, size.z)); box.setFromObject(hero);
   hero.position.sub(new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2));
   rig.add(hero);
+  const heroBox = new THREE.Box3().setFromObject(rig);
+  baseFrame = frameBox(heroBox, { shot: 'FS', mm: LENS_MM, angle: 'three-quarter', aspect: W / H, screenOffset: [0, 0.08] });
 }
 
-function pose(t) {   // An example camera: one continuous push in that slows down, with a slow orbit. The look decides the real moves.
-  rig.rotation.y = lerp(-0.7, 0.45, sine(prog(t, 0, END)));
-  rig.position.y = lerp(-0.25, 0, outExpo(prog(t, 0, 1.4)));
+function pose(t) {   // One motivated three-quarter orbit with a subtle push-in; trapezoid ease keeps start and end calm.
+  rig.position.y = lerp(-0.22, 0, outExpo(prog(t, 0, 1.3)));
   if (mixer) mixer.setTime(t);
-  const d = lerp(7.5, 5.2, outExpo(prog(t, 0, 2.2))), th = lerp(0.35, -0.15, sine(prog(t, 0, END)));
-  cam.position.set(d * Math.sin(th), lerp(1.9, 1.25, sine(prog(t, 0, END))), d * Math.cos(th));
-  cam.lookAt(0, 0.55, 0);   // below the hero's middle, so it sits high and leaves room for the title
+  const camPose = orbit(t, baseFrame, {
+    azFrom: 38, azTo: -18,
+    elFrom: 18, elTo: 10,
+    distFrom: baseFrame.distance * 1.16, distTo: baseFrame.distance * 0.94,
+    from: 0, to: END, ease: 'trapezoid',
+  });
+  applyPose(cam, camPose, { aspect: W / H });
 }
 
 // ---- 2D over the 3D, in frame pixels ----

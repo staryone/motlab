@@ -17,9 +17,10 @@ ctx.drawImage(stage.render(panels, view), 0, 0);
 const [px, py] = stage.project([x, y, z], view);   // where a 3D point lands on screen
 ```
 
-A panel is `{ tex, w, h, pos, rot, scale, alpha, light, blur, bias, reflect, sheen, sheenPos }` and the view is
-`{ eye, target, up, fov, focus, aperture, fog: { near, far, color }, floorY, ground }`. The comment at the top of
-`gl3d.js` explains each field.
+A panel is `{ tex, w, h, pos, rot, scale, alpha, light, blur, bias, reflect, sheen, sheenPos, shade, tint, desat }` and the view is
+`{ eye, target, up, fov, roll, focus, aperture, fog: { near, far, color }, floorY, ground, lighting }`. The comment at the top of
+`gl3d.js` explains each field. Pair `gl3d.js` with `camera3d.toGl3dView(pose, opts)` for real-lens framing/orbits/dolly-zooms
+and `lookdev2d.gl3dLightingRig(preset)` for motivated directional key/fill/rim lighting (`references/cinematography-2d-25d.md`).
 
 - Scale: with `fov` 34 to 38 and the camera about 1600 units away, a unit is about a pixel at 1080p, so a 540 x 760
   panel looks like a 540 x 760 card. y points up.
@@ -61,10 +62,13 @@ A panel is `{ tex, w, h, pos, rot, scale, alpha, light, blur, bias, reflect, she
 
 ## Real models with three.js
 
-gl3d.js has no meshes. For models start from `templates/template-three.html`. It loads three.js 0.186.1 from jsDelivr
-through an import map, so a render needs the network. Set `MODEL` to a `.glb` or `.gltf` next to the page; left empty,
-it shows a placeholder box. The model is scaled to 1.6 units and stood on a shadow floor, lit by `RoomEnvironment` and
-one key light, with an example camera move and a 2D title over it.
+gl3d.js has no meshes. For models start from `templates/template-three.html` together with `scripts/camera3d.js` and
+`scripts/lookdev3d.js`. It loads three.js 0.186.1 from jsDelivr through an import map, so a render needs the network. Set
+`MODEL` to a `.glb` or `.gltf` next to the page; left empty, it shows a placeholder hero form. The model is scaled to
+1.6 units and stood on a shadow-receiving floor, framed by `camera3d.js` (`setLens`, `frameBox`, `orbit`) and lit by
+`lookdev3d.js` (`setupLightingRig`, `pbrMaterial`, `proceduralTextureSet`). For shot sizes, camera angles, lens optics,
+lighting rigs, Kelvin colour and PBR material rules, read `references/cinematography-3d.md` and
+`references/lookdev-lighting-pbr.md`.
 
 - three.js draws into its own WebGL canvas, which `render()` copies onto `#c`. So `#c` stays a 2D canvas and titles,
   captions and glows are drawn with the same code as in the 2D template, after the copy.
@@ -78,7 +82,11 @@ one key light, with an example camera move and a 2D title over it.
 - Ask where a model comes from: the user's own work or a licence that allows this use. GLB or glTF with textures is
   easiest; three.js also has `FBXLoader`
   and `OBJLoader` under `three/addons/loaders/`.
-- Keep the light simple (the environment and one key light) and the camera on one continuous move. Flat UI goes on top
-  as 2D overlays or as textured planes in the scene.
+- Direct camera and lighting deliberately rather than falling back on default front lighting. Use `scripts/camera3d.js`
+  (`setLens`, `frameBox`, `orbit`, `dolly`, `crane`, `dollyZoom`, `handheld`, `checkPanSpeed`) for real focal lengths,
+  deliberate angles and smooth deterministic moves, and `scripts/lookdev3d.js` (`setupLightingRig`, `pbrMaterial`,
+  `proceduralTextureSet`, `auditScene3D`) for motivated light rigs, tight shadow frustums and micro-detailed PBR
+  materials (`references/cinematography-3d.md`, `references/lookdev-lighting-pbr.md`). Flat UI goes on top as 2D
+  overlays or as textured planes in the scene.
 - A detailed character cannot be modelled from scratch here to a professional standard. Ask for the model files.
   A flat picture of a 3D render can still float in space as a gl3d.js panel, but it cannot turn.
