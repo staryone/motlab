@@ -1,11 +1,11 @@
-# 3D Cinematography, Lighting & PBR Lookdev
+# 2D/2.5D & 3D Cinematography, Lighting & Lookdev
 
-Real-lens 3D camera angles, framing and deterministic moves (`camera3d.js`, `kit.py`), seven motivated lighting rigs (`lookdev3d.js`, `kit.light_rig`), measured PBR materials with procedural surface micro-detail, and Blender Cycles lookdev pipelines (56 catalogued styles in `catalog/13-3d-cinematography-lookdev.json`).
+Real-lens camera angles, optical multiplane parallax (`lookdev2d.js`, `gl3d.js`), deterministic 3D moves (`camera3d.js`, `kit.py`), seven motivated lighting rigs (`lookdev2d.js`, `lookdev3d.js`, `kit.light_rig`), tactile 2D/PBR surface detail, and Blender Cycles lookdev pipelines (76 catalogued styles in `catalog/13-3d-cinematography-lookdev.json`).
 
-- **Slots covered:** `motion` / `structure` (`cam3d-*` angles, lenses, moves), `finish` (`light3d-*` lighting rigs), `surface` (`pbr-*` materials), `full` / `surface` / `structure` (`blender-*` Cycles pipelines)
-- **Starter templates:** `templates/cinema-3d-three.html` (three.js r186 with `camera3d.js` + `lookdev3d.js`), `skills/motlab/templates/template-three.html`, or `skills/motlab/scripts/blender/kit.py` for Blender Cycles
-- **Deep references:** `skills/motlab/references/cinematography-3d.md` and `skills/motlab/references/lookdev-lighting-pbr.md`
-- **Discover styles:** `motlab styles browse 13-3d-cinematography-lookdev` or `motlab styles search "low angle brushed metal studio lighting"`
+- **Slots covered:** `motion` / `structure` (`cam3d-*`, `cam25d-*` angles, lenses, multiplane moves), `finish` (`light3d-*`, `light2d-*` lighting rigs & sweeps), `surface` (`pbr-*`, `tex2d-*` materials & tactile surfaces), `full` / `surface` / `structure` (`blender-*` Cycles pipelines)
+- **Starter templates:** `templates/cinema-25d-stage.html` (offline zero-CDN 2D multiplane & WebGL2 `gl3d.js` stage), `templates/cinema-3d-three.html` (three.js r186 with `camera3d.js` + `lookdev3d.js`), `skills/motlab/templates/template-three.html`, or `skills/motlab/scripts/blender/kit.py` for Blender Cycles
+- **Deep references:** `skills/motlab/references/cinematography-2d-25d.md`, `skills/motlab/references/cinematography-3d.md` and `skills/motlab/references/lookdev-lighting-pbr.md`
+- **Discover styles:** `motlab styles browse 13-3d-cinematography-lookdev` or `motlab styles search "2.5d parallax lighting"` / `"low angle brushed metal studio lighting"`
 
 ## Camera angles, lenses & deterministic moves
 
@@ -26,6 +26,13 @@ Real-lens 3D camera angles, framing and deterministic moves (`camera3d.js`, `kit
 - **Strict colour spaces:** `sRGB` for Base Color / Emissive / Sheen Color maps; linear `NoColorSpace` / `Non-Color` for Normal, Roughness, Metallic, AO and ORM (`R=AO, G=Roughness, B=Metallic`) maps.
 - **Three.js `MeshPhysicalMaterial` safeguards:** always pair `sheen > 0` with a non-black `sheenColor` (and base-colour compensation), keep `clearcoatRoughness >= 0.0525`, and never use `transmission` for skin.
 
+## 2D & 2.5D optical multiplane & `gl3d.js` stages
+
+- **True multiplane parallax (`lookdev2d.createMultiplane()`):** place camera distance `D = 1 / zoom` from hero plane `z = 0` so every plane scales by `lens / (D + z)`. Solve `lens = holdScale / zoom` (`multiplaneDollyZoom()`) for exact 2D Vertigo dolly-zooms, and scale ink widths by `S^0.35` (`lineWeight()`).
+- **2.5D WebGL2 panel stages (`gl3d.js`):** convert any `camera3d` pose with `camera3d.toGl3dView(pose, opts)` and pass `lighting: lookdev2d.gl3dLightingRig(preset)` + `roll` so 2D UI cards receive directional key/fill wrap shading, grazing Fresnel rims, floor reflections and mipmap DoF without a CDN.
+- **Tinted shadows & restrained light-play:** shift shadows into the scene's colour mood (warm hue-preserved daylight, violet-blue sunset shadows, cool noir fill), blend far layers `25–40%` toward horizon airlight (`planeHaze()`), and cap physical light sweeps (`drawSpotlightSweep()`, `drawSheenSweep()`) to `<= 2` per video on dark grounds.
+- **Tactile surfaces:** break up flat vectors with deterministic `createSurfaceTexture()` (`paper-grain`, `cardstock`, `brushed-metal`, `frosted-noise`) and `drawBevelCard()`.
+
 ## Combining with other slots
 
 - Stack one PBR `surface` (`pbr-brushed-metal-anisotropic`) + one camera `motion` (`cam3d-low-angle-hero-push`) + one lighting `finish` (`light3d-reflective-strip-luxury`) + optional kinetic `type` (`codrops-editorial-line-sweep`).
@@ -41,4 +48,4 @@ Real-lens 3D camera angles, framing and deterministic moves (`camera3d.js`, `kit
 
 ## Credits
 
-Rules, optics, lighting ratios and PBR parameters distilled from permissive open-source repositories: `CloudAI-X/threejs-skills` (MIT), `gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0), `img2threejs/img2threejs` (Apache-2.0), `EL4CTEO/blender-skills` (MIT), `arjun988/blender-skills` (MIT), `viettranx/3dviz-pro-max` (MIT), `matinsizen/ai-3d-animator-skill` (MIT), `sirioberati/ai-filmmaking-camera-control-seedance-2-5` (MIT), `Leonxlnx/cinetic` (MIT), `0xzgbot/hermes-media-skill-pack` (MIT), `keng1304/awesome-ai-visual-realism-prompts` (MIT), `Rylaispirit/cinematic-video-prompt-skill` (MIT), `yomotsu/camera-controls` (MIT), `0beqz/realism-effects` (MIT) and `mrdoob/three.js` (MIT). No upstream code copied verbatim.
+Rules, optics, multiplane parallax formulas, lighting ratios and PBR/2D surface parameters distilled from permissive open-source repositories: `CloudAI-X/threejs-skills` (MIT), `gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0), `img2threejs/img2threejs` (Apache-2.0), `EL4CTEO/blender-skills` (MIT), `arjun988/blender-skills` (MIT), `viettranx/3dviz-pro-max` (MIT), `matinsizen/ai-3d-animator-skill` (MIT), `sirioberati/ai-filmmaking-camera-control-seedance-2-5` (MIT), `Leonxlnx/cinetic` (MIT), `0xzgbot/hermes-media-skill-pack` (MIT), `keng1304/awesome-ai-visual-realism-prompts` (MIT), `Rylaispirit/cinematic-video-prompt-skill` (MIT), `yomotsu/camera-controls` (MIT), `0beqz/realism-effects` (MIT), `mrdoob/three.js` (MIT), `alexgreensh/anidoodle` (Apache-2.0), `Vincentwei1021/video-shotcraft` (Apache-2.0), `mromidev/claude-animated-shorts` (MIT), `Alisa0808/vox-director` (MIT) and `cth9191/animate` (MIT). No upstream code copied verbatim.

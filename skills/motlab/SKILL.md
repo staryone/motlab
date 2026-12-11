@@ -271,8 +271,8 @@ Frame `f` is rendered at `t = f / fps`. The same page runs in the viewer, so wha
 
 | Approach | Use it for | Tools |
 |---|---|---|
-| 2D canvas | Flat brand animation, kinetic type, explainers, captions, edits | `templates/template-2d.html`; illustrations: `references/engine-2d-puppet.md`; camera moves, shake and parallax: `/__motlab/camera.js`; pixel art, sprite sheets and sprite stacks: `/__motlab/sprite.js` |
-| UI in 3D space | Apps and software: real screenshots as panels with a camera and depth of field | `templates/template-3d.html`, `scripts/gl3d.js`, `references/engine-3d.md` |
+| 2D canvas | Flat brand animation, kinetic type, explainers, captions, multiplane 2.5D parallax edits | `templates/template-2d.html`, `scripts/lookdev2d.js`, `references/cinematography-2d-25d.md`; illustrations: `references/engine-2d-puppet.md`; camera moves, shake and parallax: `/__motlab/camera.js`; pixel art, sprite sheets and sprite stacks: `/__motlab/sprite.js` |
+| UI in 3D space | Apps and software: real screenshots as panels with a camera, directional 2.5D lighting and depth of field | `templates/template-3d.html`, `scripts/gl3d.js`, `scripts/camera3d.js`, `scripts/lookdev2d.js`, `references/engine-3d.md`, `references/cinematography-2d-25d.md` |
 | three.js | Real 3D objects that turn: a product, character or logo from a GLB or glTF file, or built from shapes | `templates/template-three.html`, `scripts/camera3d.js`, `scripts/lookdev3d.js`, `references/engine-3d.md`, `references/cinematography-3d.md`, `references/lookdev-lighting-pbr.md` |
 | p5.js | Generative graphics: noise fields, particles, patterns, data drawn as shapes | `templates/template-p5.html`, `references/engine-p5.md` |
 | Footage | Screen recordings, camera clips, tutorials, reels made from real video | `references/footage.md`; jump cuts in a talking head: `scripts/cut_pauses.py` and `/__motlab/cuts.js`; animation stuck to the footage or bending it: `references/on-footage.md` |
@@ -327,6 +327,7 @@ Before the video is shared, settle these with the user:
 | using, searching, auto-picking or combining ready-made looks, or writing one down from a reference video | the motlab-styles skill (`motlab styles families\|search\|pick\|compose\|show`) |
 | editing screen recordings or camera footage | `references/footage.md` |
 | screens and cards floating in 3D, or real models with three.js | `references/engine-3d.md` |
+| 2D & 2.5D multiplane parallax, fake-3D camera tricks (2D dolly-zoom, `gl3d.js` stages), 2D lighting and tactile textures | `references/cinematography-2d-25d.md` |
 | 3D camera angles, shot sizes, focal lengths, framing and deterministic camera moves (three.js and Blender) | `references/cinematography-3d.md` |
 | 3D lighting rigs, Kelvin colour, shadow tuning, PBR material priors and surface detail (three.js and Blender) | `references/lookdev-lighting-pbr.md` |
 | making generative graphics with p5.js | `references/engine-p5.md` |
@@ -359,7 +360,7 @@ and how to install it before you start.
   `motlab depth <photo>` makes a depth map and `depth_layers.py` cuts the photo into layers along it, for parallax.
   `motlab matte <clip> --click x,y` finds an object in every frame of a clip, for animation behind it
   (`references/on-footage.md`).
-- `gl3d.js` places 2D-canvas panels in 3D; `camera3d.js` sets lenses, shot framing, deterministic moves (orbit, dolly, crane, dolly-zoom, handheld) and pan-speed checks for three.js; `lookdev3d.js` sets up 7 lighting rigs, Kelvin colour, procedural PBR textures and scene audits for three.js; `puppet.js` bends a cut-out with pins.
+- `gl3d.js` places 2D-canvas panels in 3D with optional directional/rim lighting and camera roll; `lookdev2d.js` adds optical multiplane 2.5D cameras (including 2D dolly-zoom), 7 2D/gl3d lighting rigs, tinted shadows, spotlight/sheen sweeps and deterministic tactile surface textures; `camera3d.js` sets lenses, shot framing, deterministic moves (orbit, dolly, crane, dolly-zoom, handheld), `toGl3dView()` and pan-speed checks; `lookdev3d.js` sets up 7 lighting rigs, Kelvin colour, procedural PBR textures and scene audits for three.js; `puppet.js` bends a cut-out with pins.
 - `get_font.py`: searches the Google Fonts catalog and downloads a family into the project. `templates/font-specimen.html`
   shows the downloaded fonts side by side for `motlab stills`.
 - In every scene page: `/__motlab/motion.js` (easings, `cubicBezier`, `spring`, `tween`, `stagger`, `motionBlur`),

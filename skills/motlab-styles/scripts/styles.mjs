@@ -95,6 +95,13 @@ const SYNONYMS = {
   keramik: ['ceramic', 'porcelain', 'glaze', 'pbr'],
   kayu: ['wood', 'timber', 'grain', 'varnish', 'pbr'],
   beton: ['concrete', 'stone', 'weathered', 'pbr'],
+  '2.5d': ['2.5d', 'gl3d', 'multiplane', 'parallax', 'cards', 'depth'],
+  '25d': ['2.5d', 'gl3d', 'multiplane', 'parallax', 'cards', 'depth'],
+  parallax: ['parallax', 'multiplane', '2.5d', 'depth', 'layers'],
+  paralaks: ['parallax', 'multiplane', '2.5d', 'depth', 'layers'],
+  kartu: ['card', 'cards', 'gl3d', '2.5d', 'bevel', 'ui'],
+  sorot: ['spotlight', 'sweep', 'shafts', 'lighting', 'dramatic'],
+  kilau: ['sheen', 'sweep', 'bevel', 'foil', 'brushed'],
   '9:16': ['9:16', 'vertical', 'reel', 'shorts', 'portrait'],
   '16:9': ['16:9', 'landscape', 'widescreen'],
   '1:1': ['1:1', 'square'],
@@ -124,6 +131,11 @@ const CORE_BOOST_IDS = new Set([
   'pbr-frosted-glass-etched', 'pbr-velvet-deep-sheen', 'pbr-matte-clay-microbump',
   'blender-cycles-product-studio', 'blender-cycles-reflective-strip', 'blender-cycles-deakins-noir',
   'blender-pbr-neutral-turntable',
+  'cam25d-multiplane-parallax-slider', 'cam25d-multiplane-dolly-zoom-vertigo', 'cam25d-gl3d-card-orbit-85mm',
+  'cam25d-gl3d-low-hero-cards', 'cam25d-cloner-depth-echo',
+  'light2d-spotlight-pendulum-sweep', 'light2d-sheen-sweep-crown', 'light2d-deakins-window-shafts',
+  'light2d-golden-violet-shadows', 'light2d-studio-3pt-gl3d-cards',
+  'tex2d-tactile-paper-cardstock', 'tex2d-brushed-foil-card', 'tex2d-frosted-glass-panel',
 ]);
 
 let _indexCache = null;
@@ -383,19 +395,20 @@ export function pickForBrief(brief, { orient = null } = {}) {
   }
 
   // 2. Structure & pacing: honor 9:16 safe-zone reel framing when vertical, else pick top structure
-  const bestCam3d = topAll.find(s => s.id.startsWith('cam3d-') && s._score >= Math.max(26, topScore * 0.45));
+  const isCamStyle = id => id.startsWith('cam3d-') || id.startsWith('cam25d-');
+  const bestCam = topAll.find(s => isCamStyle(s.id) && s._score >= Math.max(26, topScore * 0.45));
   const hasFullStructure = chosen.some(c => c.slot === 'full' || c.slot === 'structure');
   if (detectedOrient === '9:16' && !chosenIds.has('kinetic-reel')) {
     const kr = findStyleById('kinetic-reel');
     if (kr) { chosen.push({ ...kr, slot: chosen.some(c => c.slot === 'full') ? 'structure' : 'full', _score: 40 }); chosenIds.add(kr.id); }
   } else if (!hasFullStructure) {
-    pickOne(s => s.slot === 'structure' && s._score >= Math.max(24, topScore * 0.45) && (!s.id.startsWith('cam3d-') || s.id === bestCam3d?.id));
+    pickOne(s => s.slot === 'structure' && s._score >= Math.max(24, topScore * 0.45) && (!isCamStyle(s.id) || s.id === bestCam?.id));
   }
 
   // 3. Secondary composable layers (only add when strongly matched to the brief — no random weak matches)
   const minSecondary = Math.max(26, topScore * 0.45);
   pickOne(s => s.slot === 'type' && s._score >= minSecondary && !/newsletter/i.test(s.id));
-  pickOne(s => s.slot === 'motion' && s._score >= minSecondary && (!s.id.startsWith('cam3d-') || !chosen.some(c => c.id.startsWith('cam3d-'))));
+  pickOne(s => s.slot === 'motion' && s._score >= minSecondary && (!isCamStyle(s.id) || !chosen.some(c => isCamStyle(c.id))));
   pickOne(s => s.slot === 'fx' && s._score >= Math.max(30, topScore * 0.50) && !/promo-code|coupon|pricing/i.test(s.id));
   const finishHit = topAll.find(s =>
     s.slot === 'finish' &&

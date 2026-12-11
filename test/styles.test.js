@@ -100,6 +100,10 @@ test('pickForBrief auto-picks and combines a coherent stack with orientation det
   assert.ok(cIds.includes('pbr-brushed-metal-anisotropic'), cIds.join(', '));
   assert.ok(cIds.includes('cam3d-low-angle-hero-push'), cIds.join(', '));
   assert.equal(cinema3d.recommended.resolvedParams.angle, 'low-hero');
+
+  const cinema25d = pickForBrief('animasi 2.5d parallax kartu lighting dramatis');
+  const ids25 = cinema25d.recommended.styles.map(s => s.id);
+  assert.ok(ids25.some(id => id.startsWith('cam25d-') || id.startsWith('light2d-') || id.startsWith('tex2d-')), ids25.join(', '));
 });
 
 test('motlab styles CLI shortcut works for families, search, show, compose, pick and stats', () => {

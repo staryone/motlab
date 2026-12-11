@@ -17,9 +17,10 @@ ctx.drawImage(stage.render(panels, view), 0, 0);
 const [px, py] = stage.project([x, y, z], view);   // where a 3D point lands on screen
 ```
 
-A panel is `{ tex, w, h, pos, rot, scale, alpha, light, blur, bias, reflect, sheen, sheenPos }` and the view is
-`{ eye, target, up, fov, focus, aperture, fog: { near, far, color }, floorY, ground }`. The comment at the top of
-`gl3d.js` explains each field.
+A panel is `{ tex, w, h, pos, rot, scale, alpha, light, blur, bias, reflect, sheen, sheenPos, shade, tint, desat }` and the view is
+`{ eye, target, up, fov, roll, focus, aperture, fog: { near, far, color }, floorY, ground, lighting }`. The comment at the top of
+`gl3d.js` explains each field. Pair `gl3d.js` with `camera3d.toGl3dView(pose, opts)` for real-lens framing/orbits/dolly-zooms
+and `lookdev2d.gl3dLightingRig(preset)` for motivated directional key/fill/rim lighting (`references/cinematography-2d-25d.md`).
 
 - Scale: with `fov` 34 to 38 and the camera about 1600 units away, a unit is about a pixel at 1080p, so a 540 x 760
   panel looks like a 540 x 760 card. y points up.

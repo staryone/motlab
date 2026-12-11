@@ -77,6 +77,8 @@ await motionBlur(canvas, t, time => draw(time), { samples, shutter });   // draw
 
 ### Parallax from layers
 
+For full optical multiplane parallax (`scale(z) = lens / (D + z)`), 2D dolly-zooms, depth haze, tinted shadows and tactile 2D/2.5D lighting, see `references/cinematography-2d-25d.md` and `scripts/lookdev2d.js`.
+
 `depth` in `cam.apply` says how far a layer is: 1 moves with the camera, 0 stays put (a sky), 0.6 moves 0.6 as far and
 zooms less, and 1.3 moves more (a foreground). Draw the layers from far to near, each at its own depth:
 

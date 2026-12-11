@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>2D &amp; 2.5D Cinematography Stage</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; display: grid; place-items: center; }
+  canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
+</style>
+<script src="gl3d.js"></script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+// Offline zero-CDN 2D & 2.5D cinematography starter combining gl3d.js directional/rim lighting, camera3d.toGl3dView(),
+// and lookdev2d.js optical multiplane parallax, 2D dolly-zoom, tinted shadows, light shafts & tactile textures.
+// Modes via ?mode=gl3d (default) | multiplane | spotlight, and ?rig=studio-3pt|deakins-single-key|golden-backlight|neon-wet-noir|...
+import { frameBox, orbit, toGl3dView, prog, outExpo, lerp } from './camera3d.js';
+import {
+  createMultiplane, multiplaneDollyZoom, planeHaze,
+  gl3dLightingRig, gl3dFog, LIGHTING_2D_PRESETS,
+  drawSkyGradient, drawContactShadow, drawLightShafts, drawSpotlightSweep,
+  drawEmissiveGlow, drawAtmosphere, drawBevelCard, applySurfaceTexture,
+} from './lookdev2d.js';
+
+const W = 1920, H = 1080, END = 6, q = new URLSearchParams(location.search);
+const SCALE = parseFloat(q.get('scale') || '1');
+const MODE = q.get('mode') || 'gl3d';
+const RIG = q.get('rig') || (MODE === 'multiplane' ? 'golden-backlight' : 'deakins-single-key');
+const ANGLE = q.get('angle') || 'three-quarter';
+const cv = document.querySelector('#c'), ctx = cv.getContext('2d');
+cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+
+// ---- Mode A: 2.5D WebGL2 gl3d.js stage with directional key/rim lighting & camera3d framing ----
+const stage = GL3D.create(cv.width, cv.height);
+const TEX = 2;
+function makePanel(w, h, pad, paint) {
+  const c = Object.assign(document.createElement('canvas'), { width: (w + 2 * pad) * TEX, height: (h + 2 * pad) * TEX });
+  const p = { w: w + 2 * pad, h: h + 2 * pad, tex: null };
+  p.draw = (...args) => {
+    const g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(TEX, 0, 0, TEX, pad * TEX, pad * TEX);
+    paint(g, ...args);
+    p.tex = p.tex ? p.tex.update() : stage.texture(c);
+    return p;
+  };
+  return p.draw(0);
+}
+
+const heroCard = makePanel(580, 740, 48, (g, sheenK = 0) => {
+  drawBevelCard(g, 0, 0, 580, 740, 34, {
+    fill: '#1a2030', fillBottom: '#0e121b', grain: 'brushed-metal', grainAlpha: 0.08,
+    rimTop: 'rgba(255,255,255,0.34)', sheenK, shadowBlur: 44 * TEX, shadowOffsetY: 20 * TEX,
+  });
+  const grad = g.createLinearGradient(44, 48, 536, 440);
+  grad.addColorStop(0, '#4f6bff'); grad.addColorStop(1, '#19d2b5');
+  g.beginPath(); g.roundRect(44, 48, 492, 396, 22); g.fillStyle = grad; g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.92)'; g.font = '700 44px system-ui, sans-serif';
+  g.fillText('2.5D Stage', 46, 540);
+  g.fillStyle = 'rgba(210,222,245,0.72)'; g.font = '500 26px system-ui, sans-serif';
+  g.fillText('Lit panel normal + rim + DoF', 46, 594);
+});
+
+const sideCard = makePanel(420, 520, 36, g => {
+  drawBevelCard(g, 0, 0, 420, 520, 28, {
+    fill: '#151a27', fillBottom: '#0c0f18', grain: 'frosted-noise', grainAlpha: 0.07,
+    shadowBlur: 32 * TEX, shadowOffsetY: 16 * TEX,
+  });
+  g.fillStyle = 'rgba(255,255,255,0.12)';
+  g.beginPath(); g.roundRect(36, 44, 348, 220, 18); g.fill();
+  g.fillStyle = 'rgba(245,190,115,0.88)'; g.fillRect(36, 308, 180, 14);
+  g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(36, 344, 280, 12);
+});
+
+const gl3dBox = { min: [-620, -370, -280], max: [620, 370, 120] };
+const gl3dBase = frameBox(gl3dBox, { shot: 'FS', mm: 45, angle: ANGLE, aspect: W / H, screenOffset: [0, 0.02] });
+
+function renderGl3d(t) {
+  const sheenK = prog(t, 1.4, 2.9);
+  heroCard.draw(sheenK);
+
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawSkyGradient(ctx, W, H, RIG);
+  drawLightShafts(ctx, W, H, t, { angleDeg: 34, alpha: RIG === 'overcast-soft' ? 0.04 : 0.11, kelvin: RIG === 'neon-wet-noir' ? 7500 : 3800 });
+
+  const pose = orbit(t, gl3dBase, {
+    azFrom: gl3dBase.azimuth + 16, azTo: gl3dBase.azimuth - 20,
+    elFrom: gl3dBase.elevation + 2, elTo: gl3dBase.elevation - 2,
+    distFrom: gl3dBase.distance * 1.12, distTo: gl3dBase.distance * 0.94,
+    from: 0, to: END, ease: 'trapezoid',
+  });
+  const view = toGl3dView(pose, {
+    aperture: 0.42,
+    floorY: -410,
+    fog: gl3dFog(RIG, { near: 2600, far: 6400 }),
+    lighting: gl3dLightingRig(RIG),
+  });
+  const lift = lerp(-55, 0, outExpo(prog(t, 0, 1.4)));
+  const panels = [
+    { tex: sideCard.tex, w: sideCard.w, h: sideCard.h, pos: [-490, -30, -240], rot: [0, 0.34, 0], desat: 0.25 },
+    { tex: sideCard.tex, w: sideCard.w, h: sideCard.h, pos: [490, 20, -210], rot: [0, -0.34, 0], desat: 0.25 },
+    { tex: heroCard.tex, w: heroCard.w, h: heroCard.h, pos: [0, lift, 20], rot: [0, lerp(-0.18, 0.12, prog(t, 0, END)), 0], bias: 24 },
+  ];
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(stage.render(panels, view), 0, 0);
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawAtmosphere(ctx, W, H, RIG);
+}
+
+// ---- Mode B: Pure Canvas 2D Optical Multiplane Dolly-Zoom (4 depth planes + aerial haze + tinted shadows) ----
+const multiCam = createMultiplane({
+  width: W, height: H,
+  path: t => multiplaneDollyZoom(t, { x: W / 2, y: H * 0.54, zoomFrom: 0.92, zoomTo: 2.15, holdScale: 1.0, from: 0.4, to: END - 0.5, ease: 'inOutCubic' }),
+});
+
+function renderMultiplane(t) {
+  const preset = LIGHTING_2D_PRESETS[RIG] || LIGHTING_2D_PRESETS['golden-backlight'];
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawSkyGradient(ctx, W, H, preset);
+
+  // Far sun emissive glow on z = +2.4
+  const [sunX, sunY, sunS] = multiCam.project([W * 0.62, H * 0.34], t, 2.4);
+  drawEmissiveGlow(ctx, sunX, sunY, 210 * sunS, '#ffcf86', { alpha: 0.55 });
+
+  // Plane 1: Far mountain ridge (z = +1.9, blended toward horizon airlight)
+  multiCam.applyPlane(ctx, t, 1.9, { scale: SCALE });
+  const hFar = planeHaze(1.9);
+  ctx.fillStyle = '#5e5676';
+  ctx.beginPath();
+  ctx.moveTo(-800, H + 400); ctx.lineTo(-400, 520); ctx.lineTo(280, 390); ctx.lineTo(860, 495);
+  ctx.lineTo(1420, 355); ctx.lineTo(2200, 510); ctx.lineTo(2800, H + 400); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = hFar.haze; ctx.fillStyle = preset.hazeColor; ctx.fill(); ctx.globalAlpha = 1;
+
+  // Plane 2: Mid hills & architecture silhouettes (z = +0.85)
+  multiCam.applyPlane(ctx, t, 0.85, { scale: SCALE });
+  ctx.fillStyle = '#403454';
+  ctx.beginPath();
+  ctx.moveTo(-600, H + 300); ctx.lineTo(-200, 620); ctx.lineTo(480, 560); ctx.lineTo(1080, 645);
+  ctx.lineTo(1760, 540); ctx.lineTo(2500, 650); ctx.lineTo(2500, H + 300); ctx.closePath(); ctx.fill();
+  for (const [bx, bw, bh] of [[310, 88, 175], [430, 62, 130], [1390, 96, 190], [1510, 70, 145]]) {
+    ctx.fillStyle = '#332847'; ctx.fillRect(bx, 600 - bh, bw, bh + 180);
+  }
+
+  // Plane 3: Hero ground plane (z = 0 — stays LOCKED in screen size during the dolly-zoom!)
+  multiCam.applyPlane(ctx, t, 0, { scale: SCALE });
+  ctx.fillStyle = '#b97e4f';
+  ctx.fillRect(-600, 740, W + 1200, 700);
+  // Tinted violet-blue ground cast shadow + tight contact core
+  drawContactShadow(ctx, W / 2, 785, 220, 42, { color: preset.shadowColor, alpha: 0.62, offsetX: -52, offsetY: 16 });
+  // Tactile bevelled hero monument sitting squarely on the ground plane
+  drawBevelCard(ctx, W / 2 - 170, 330, 340, 455, 26, {
+    fill: '#23273a', fillBottom: '#141726', grain: 'cardstock', grainAlpha: 0.08,
+    rimTop: 'rgba(255,214,158,0.48)', shadow: false,
+  });
+  ctx.fillStyle = '#f8d29c'; ctx.beginPath(); ctx.arc(W / 2, 480, 64, 0, Math.PI * 2); ctx.fill();
+
+  // Plane 4: Near foreground framing silhouettes (z = -0.38, moves fastest across lens)
+  multiCam.applyPlane(ctx, t, -0.38, { scale: SCALE });
+  ctx.fillStyle = '#191426';
+  ctx.beginPath(); ctx.roundRect(-80, 820, 340, 380, 48); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(W - 260, 840, 360, 360, 48); ctx.fill();
+
+  // Screen-space atmosphere, shafts & tactile paper grain
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawLightShafts(ctx, W, H, t, { angleDeg: -26, kelvin: 3800, alpha: 0.13 });
+  drawAtmosphere(ctx, W, H, preset);
+  applySurfaceTexture(ctx, 0, 0, W, H, 'paper-grain', { alpha: 0.055, seed: 9 });
+}
+
+// ---- Mode C: Spotlight Pendulum Sweep on dark tactile stage (soft feathered radial mask) ----
+const spotBuf = Object.assign(document.createElement('canvas'), { width: cv.width, height: cv.height });
+function renderSpotlight(t) {
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawSkyGradient(ctx, W, H, 'deakins-single-key');
+  const spot = drawSpotlightSweep(null, W, H, t, { from: 0.2, sweepEnd: 3.6, irisEnd: 4.5 });
+
+  const paintTitle = (g, alpha) => {
+    g.save(); g.globalAlpha = alpha;
+    g.fillStyle = '#f7efe3'; g.font = '700 132px system-ui, sans-serif'; g.textAlign = 'center';
+    g.fillText('Craft the shot.', W / 2, H * 0.54);
+    g.restore();
+  };
+  paintTitle(ctx, 0.08);
+
+  // Soft radial-masked lit title layer so letters fade smoothly into the spotlight cone
+  const sg = spotBuf.getContext('2d');
+  sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, spotBuf.width, spotBuf.height);
+  sg.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  paintTitle(sg, 1.0);
+  sg.save();
+  sg.globalCompositeOperation = 'destination-in';
+  sg.translate(spot.cx, spot.cy);
+  sg.scale(1, spot.ry / Math.max(1, spot.rx));
+  const m = sg.createRadialGradient(0, 0, spot.rx * 0.25, 0, 0, spot.rx);
+  m.addColorStop(0, 'rgba(255,255,255,1)');
+  m.addColorStop(0.65, 'rgba(255,255,255,0.65)');
+  m.addColorStop(1, 'rgba(255,255,255,0)');
+  sg.fillStyle = m;
+  sg.fillRect(-spot.rx * 2, -spot.rx * 2, spot.rx * 4, spot.rx * 4);
+  sg.restore();
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(spotBuf, 0, 0);
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawSpotlightSweep(ctx, W, H, t, { from: 0.2, sweepEnd: 3.6, irisEnd: 4.5, alpha: 0.28 });
+  applySurfaceTexture(ctx, 0, 0, W, H, 'film-grain', { alpha: 0.05, seed: 3 });
+}
+
+function render(t) {
+  if (MODE === 'multiplane') renderMultiplane(t);
+  else if (MODE === 'spotlight') renderSpotlight(t);
+  else renderGl3d(t);
+}
+
+window.TOTAL = END;
+window.renderAt = render;
+window.ready = Promise.resolve().then(() => {
+  if (q.has('t') || window.top !== window) render(parseFloat(q.get('t') || '0'));
+  else (function tick(n) { render((n / 1000) % END); requestAnimationFrame(tick); })(0);
+  return true;
+});
+</script></body></html>

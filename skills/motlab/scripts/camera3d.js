@@ -530,3 +530,26 @@ export function sideOfAxis(camPos, pointA, pointB) {
   if (Math.abs(crossY) < 1e-6) return 0;
   return crossY > 0 ? 1 : -1;
 }
+
+// Convert any camera3d pose (frameBox/orbit/dolly/crane/truck/dollyZoom/addHandheld) into a gl3d.js 2.5D view object.
+export function toGl3dView(pose, opts = {}) {
+  const scale = opts.unitScale ?? 1;
+  const eye = scale3(toVec3(pose.eye), scale);
+  const target = scale3(toVec3(pose.target), scale);
+  const up = pose.up ? toVec3(pose.up) : [0, 1, 0];
+  const dist = len3(sub3(eye, target));
+  const view = {
+    eye,
+    target,
+    up,
+    fov: pose.vfov ?? lensToVFov(pose.mm ?? 50, opts.aspect ?? pose.aspect ?? 16 / 9, opts.sensor ?? pose.sensor ?? 'ff'),
+    roll: pose.roll ?? 0,
+    focus: opts.focus ?? dist,
+    aperture: opts.aperture ?? 0,
+  };
+  if (opts.fog !== undefined) view.fog = opts.fog;
+  if (opts.floorY !== undefined) view.floorY = opts.floorY;
+  if (opts.ground !== undefined) view.ground = opts.ground;
+  if (opts.lighting !== undefined) view.lighting = opts.lighting;
+  return view;
+}

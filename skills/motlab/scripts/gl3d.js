@@ -9,10 +9,12 @@
 //
 // panels: [{ tex, w, h, pos: [x, y, z], rot: [rx, ry, rz] (radians, applied z, then x, then y), scale, alpha,
 //            light (brightness multiplier), blur (extra softness), bias (draw-order nudge: higher draws later, on top),
-//            reflect (false: no floor reflection), sheen (0..1 strength of a light band), sheenPos (0..1 across) }]
-// view:   { eye, target, up = [0, 1, 0], fov (degrees, vertical), focus (distance kept sharp),
+//            reflect (false: no floor reflection), sheen (0..1 strength of a light band), sheenPos (0..1 across),
+//            shade (false: skip view.lighting on this panel), tint ([r, g, b]), desat (0..1 desaturation) }]
+// view:   { eye, target, up = [0, 1, 0], fov (degrees, vertical), roll (degrees), focus (distance kept sharp),
 //           aperture (softness per unit of relative defocus), fog: { near, far, color: [r, g, b] in 0..1 },
-//           floorY (reflect panels in the plane y = floorY), ground: [panels drawn first, sharp and unsorted] }
+//           floorY (reflect panels in the plane y = floorY), ground: [panels drawn first, sharp and unsorted],
+//           lighting: { keyDir, keyColor, fillColor, rimColor, rimStrength, ambient } }
 // Units: with fov 38 and the camera about 1600 from a panel, one unit is about one pixel at 1080p. y is up.
 window.GL3D = (() => {
   // ---- 4x4 matrices, column-major as WebGL expects ----
@@ -41,7 +43,14 @@ window.GL3D = (() => {
   function viewProjection(view, aspect) {
     const f = 1 / Math.tan(view.fov * Math.PI / 360);
     const proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (FAR + NEAR) / (NEAR - FAR), -1, 0, 0, 2 * FAR * NEAR / (NEAR - FAR), 0];
-    const back = unit(minus(view.eye, view.target)), side = unit(crossP(view.up || [0, 1, 0], back)), up = crossP(back, side);
+    const back = unit(minus(view.eye, view.target));
+    let side = unit(crossP(view.up || [0, 1, 0], back)), up = crossP(back, side);
+    if (view.roll) {
+      const r = view.roll * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+      const rs = [side[0] * c + up[0] * s, side[1] * c + up[1] * s, side[2] * c + up[2] * s];
+      const ru = [-side[0] * s + up[0] * c, -side[1] * s + up[1] * c, -side[2] * s + up[2] * c];
+      side = rs; up = ru;
+    }
     const cam = [side[0], up[0], back[0], 0, side[1], up[1], back[1], 0, side[2], up[2], back[2], 0,
       -dot(side, view.eye), -dot(up, view.eye), -dot(back, view.eye), 1];
     return mul(proj, cam);
@@ -53,9 +62,11 @@ window.GL3D = (() => {
     uniform vec2 size;
     out vec2 uv;
     out vec3 world;
+    out vec3 worldNormal;
     void main() {
       vec4 p = model * vec4((corner.x - 0.5) * size.x, (0.5 - corner.y) * size.y, 0.0, 1.0);
       world = p.xyz;
+      worldNormal = normalize(mat3(model) * vec3(0.0, 0.0, 1.0));
       uv = corner;
       gl_Position = viewProj * p;
     }`;
@@ -63,13 +74,30 @@ window.GL3D = (() => {
     precision highp float;
     in vec2 uv;
     in vec3 world;
+    in vec3 worldNormal;
     uniform sampler2D image;
     uniform float opacity, softness, brightness, band, bandAt, mirrored, floorY, fogNear, fogFar;
-    uniform vec3 eye, fogColour;
+    uniform float useLighting, rimStrength, desat;
+    uniform vec3 eye, fogColour, keyDir, keyColor, fillColor, rimColor, ambientColor, panelTint;
     out vec4 colour;
     void main() {
       vec4 c = texture(image, uv, softness);                       // premultiplied
-      c.rgb *= brightness;
+      if (desat > 0.001) {
+        float luma = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        c.rgb = mix(c.rgb, vec3(luma), desat);
+      }
+      c.rgb *= panelTint * brightness;
+      if (useLighting > 0.5) {
+        vec3 N = normalize(worldNormal);
+        vec3 V = normalize(eye - world);
+        if (dot(N, V) < 0.0) N = -N;
+        float ndl = dot(N, normalize(keyDir));
+        float wrap = clamp(ndl * 0.55 + 0.45, 0.0, 1.0);
+        vec3 lit = ambientColor + keyColor * wrap + fillColor * (1.0 - wrap);
+        c.rgb *= lit;
+        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.6);
+        c.rgb += rimColor * (fresnel * rimStrength) * c.a;
+      }
       float across = uv.x * 0.65 + uv.y * 0.35;                     // a diagonal band of light
       c.rgb += band * max(0.0, 1.0 - abs(across - bandAt) * 5.0) * c.a;
       float haze = clamp((distance(world, eye) - fogNear) / (fogFar - fogNear), 0.0, 1.0) * 0.9;
@@ -99,7 +127,8 @@ window.GL3D = (() => {
     gl.useProgram(program);
     const u = {};
     for (const name of ['viewProj', 'model', 'size', 'image', 'opacity', 'softness', 'brightness', 'band', 'bandAt',
-      'mirrored', 'floorY', 'fogNear', 'fogFar', 'eye', 'fogColour']) u[name] = gl.getUniformLocation(program, name);
+      'mirrored', 'floorY', 'fogNear', 'fogFar', 'eye', 'fogColour',
+      'useLighting', 'rimStrength', 'desat', 'keyDir', 'keyColor', 'fillColor', 'rimColor', 'ambientColor', 'panelTint']) u[name] = gl.getUniformLocation(program, name);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -141,6 +170,10 @@ window.GL3D = (() => {
       gl.uniform1f(u.band, mirror ? 0 : (p.sheen || 0));
       gl.uniform1f(u.bandAt, p.sheenPos ?? 0.5);
       gl.uniform1f(u.mirrored, mirror ? 1 : 0);
+      const useL = view.lighting && p.shade !== false ? 1 : 0;
+      gl.uniform1f(u.useLighting, useL);
+      gl.uniform1f(u.desat, p.desat ?? 0);
+      gl.uniform3fv(u.panelTint, p.tint || [1, 1, 1]);
       gl.bindTexture(gl.TEXTURE_2D, p.tex.t);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -150,12 +183,19 @@ window.GL3D = (() => {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       const fog = view.fog || { near: 1e5, far: 2e5, color: [0, 0, 0] };
+      const lt = view.lighting || {};
       gl.uniformMatrix4fv(u.viewProj, false, viewProjection(view, canvas.width / canvas.height));
       gl.uniform3fv(u.eye, view.eye);
       gl.uniform1f(u.fogNear, fog.near);
       gl.uniform1f(u.fogFar, fog.far);
       gl.uniform3fv(u.fogColour, fog.color);
       gl.uniform1f(u.floorY, view.floorY ?? -1e6);
+      gl.uniform3fv(u.keyDir, lt.keyDir || [0.55, 0.55, 0.62]);
+      gl.uniform3fv(u.keyColor, lt.keyColor || [0.85, 0.85, 0.85]);
+      gl.uniform3fv(u.fillColor, lt.fillColor || [0.18, 0.2, 0.24]);
+      gl.uniform3fv(u.rimColor, lt.rimColor || [1, 1, 1]);
+      gl.uniform1f(u.rimStrength, lt.rimStrength ?? 0.35);
+      gl.uniform3fv(u.ambientColor, lt.ambient || [0.18, 0.18, 0.2]);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(u.image, 0);
 

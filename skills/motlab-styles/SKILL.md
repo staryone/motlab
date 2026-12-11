@@ -11,7 +11,7 @@ A style here is a direction, not a recipe to copy blindly. Its numbers keep a vi
 
 ## Discovering, picking and combining styles
 
-This skill holds **4,953 verified permissive-license styles** (MIT, Apache-2.0, BSD, ISC, CC0-1.0, Unlicense, Zlib) in `catalog/` across 13 families, 16 craft guides in `styles/`, and 13 canonical templates in `templates/`. Never dump the raw JSON catalog into chat or context — query it on demand with `motlab styles` (or `node <this-skill>/scripts/styles.mjs` when installed standalone without the CLI):
+This skill holds **4,973 verified permissive-license styles** (MIT, Apache-2.0, BSD, ISC, CC0-1.0, Unlicense, Zlib) in `catalog/` across 13 families, 16 craft guides in `styles/`, and 14 canonical templates in `templates/`. Never dump the raw JSON catalog into chat or context — query it on demand with `motlab styles` (or `node <this-skill>/scripts/styles.mjs` when installed standalone without the CLI):
 
 ```bash
 motlab styles families                                          # show all 13 families when the user asks what exists
@@ -72,7 +72,7 @@ Styles do not have to be chosen one at a time. Combine styles across **6 composa
 | `10-loaders-loop-motifs` | 294 | Seamless spinners, geometric loops, shimmers & weather icons | `styles/10-loaders-loop-motifs.md`, `templates/ui-bento-motion-2d.html` |
 | `11-dataviz-math-diagrams` | 84 | Manim math, editorial diagrams, chart morphs, KPIs & 3D globes | `styles/11-dataviz-math-diagrams.md`, `templates/dataviz-explainer-2d.html` |
 | `12-generative-audio-editorial` | 182 | Generative art, audio visualizers & Codrops editorial motion | `styles/12-generative-audio-editorial.md`, `templates/generative-audio-2d.html` |
-| `13-3d-cinematography-lookdev` | 56 | 3D camera angles/lenses, 7 lighting rigs, PBR materials & Blender Cycles | `styles/13-3d-cinematography-lookdev.md`, `templates/cinema-3d-three.html` |
+| `13-3d-cinematography-lookdev` | 76 | 2D/2.5D multiplane & `gl3d.js` stages, 3D lenses/angles, 7 lighting rigs, tactile/PBR & Blender Cycles | `styles/13-3d-cinematography-lookdev.md`, `templates/cinema-25d-stage.html`, `templates/cinema-3d-three.html` |
 
 ## A style from a reference video
 
