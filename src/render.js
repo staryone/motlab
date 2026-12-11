@@ -101,7 +101,7 @@ function locate(o) {
   return { root, url: rel.split(sep).map(encodeURIComponent).join('/') };
 }
 
-async function openPage({ server, chromePath, browser, url, scale, query, signal }) {
+async function openPage({ server, chromePath, browser, url, scale, query, signal, encodes }) {
   signal?.throwIfAborted();
   const owned = !browser, chrome = browser || await launchChrome({ chromePath });
   let page;
@@ -111,6 +111,9 @@ async function openPage({ server, chromePath, browser, url, scale, query, signal
     signal?.throwIfAborted();
     page = await attachPage(chrome, { create: !owned });
     await page.navigate(`${server.origin}/${url}?t=0&scale=${scale}${query ? '&' + query : ''}`);
+    // The first question about a hardware encoder takes a Chrome on Windows 1.5 s, while it lists them. Asked here, it
+    // is answered while the page loads.
+    if (encodes) page.evaluate(`typeof VideoEncoder === 'function' && VideoEncoder.isConfigSupported({ codec: 'avc1.640028', width: 1920, height: 1080, hardwareAcceleration: 'prefer-hardware' }).then(() => true)`).catch(() => {});
     // Wait for the contract. Give up 8 s after the document has finished loading (or 5 s after a script error).
     const t0 = Date.now(); let loadedAt = 0;
     for (;;) {
@@ -167,7 +170,7 @@ export async function renderVideo(o) {
   o.signal?.addEventListener('abort', stop);
   try {
     const browser = workers === 1 ? o.browser : undefined;
-    pages = await openPages(workers, { server, chromePath: browser ? undefined : findChrome(o.chrome), browser, url, scale, query: o.query, signal: o.signal });
+    pages = await openPages(workers, { server, chromePath: browser ? undefined : findChrome(o.chrome), browser, url, scale, query: o.query, signal: o.signal, encodes: o.codec !== 'prores4444' });
     o.signal?.throwIfAborted();
     const info = await readInfo(pages[0], log), { width, height } = info, prores = o.codec === 'prores4444';
     if (!(info.total > 0)) throw new Error('window.TOTAL must be a positive number of seconds');
@@ -186,6 +189,7 @@ export async function renderVideo(o) {
       ? { codec: 'prores4444', hw: false, source: 'ffmpeg' }
       : await selectEncoder({ pages, machine: { chrome: pages[0].chrome.version, gpu: info.gpu.renderer }, width, height, fps,
         mode: o.encoder || 'auto', codec: o.codec || 'auto', bitrate: o.bitrate, qp: o.qp, reprobe: o.reprobe, log });
+    o.onEncoder?.(enc);
     log(prores ? 'Encoder: ProRes 4444, yuva444p10le + alpha (ffmpeg prores_ks)' : `Encoder: ${label(enc)}, ${rate(enc)}, ${enc.codecString} (${enc.source})`);
 
     const done = ranges.map(() => 0); let lastLine = 0;
@@ -260,7 +264,7 @@ export async function renderVideo(o) {
       ? `RGBA pipe to ffmpeg prores_ks${ranges.length > 1 ? ` (concat of ${ranges.length} parts)` : ''}${o.audio ? ' with PCM audio' : ''}`
       : `${res.mux === 'raw' ? 'raw bitstream' : 'Mediabunny in the page'}, then ffmpeg -c copy${ranges.length > 1 ? ` (concat of ${ranges.length} parts)` : ''}${o.audio ? ' with audio' : ''}`;
     const summary = { out, frames: v.frames, expectedFrames: frames, pageFrames, sceneStart, startRead: res.stats.some(s => s.startRead), duration: v.duration, width, height, fps, gpu: info.gpu.renderer,
-      deps: server.served(),   // project files the page actually loaded, for the part cache to check next time
+      deps: server.asked(),   // project files the page actually loaded, for the part cache to check next time
       encoder: prores ? 'ProRes 4444' : label(enc), codec: enc.codec, hw: enc.hw,
       rate: prores ? 'yuva444p10le' : rate(enc), mux: muxLabel, fullRange: res.fullRange, workers: ranges.length, encodeSeconds: res.encodeMs / 1000, totalSeconds: (Date.now() - started) / 1000, size: v.size,
       color: { range: v.color_range, space: v.color_space, transfer: v.color_transfer, primaries: v.color_primaries } };

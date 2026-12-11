@@ -1,7 +1,7 @@
 # Command line
 
 ```text
-motlab render <project> [out.mp4] [--scale 2] [--only 3] [--parallel 3] [--qp 22] [--codec hevc]  all scenes and audio in project.json, as one MP4
+motlab render <project> [out.mp4] [--scale 2] [--only 3] [--fresh] [--parallel 3] [--qp 22] [--codec hevc]  all scenes and audio in project.json, as one MP4
 motlab new <folder>                               a new project: a copy of the sample project to start from
 motlab start [--domain viewer.example.com]       the viewer in the background at http://127.0.0.1:4173, one for all projects
 motlab edit   [project]                           open a project in the viewer, starting it first if needed
@@ -147,7 +147,7 @@ motlab styles show ad-morph pixel-art
 
 ## Options
 
-`render` takes `--scale`, `--only`, `--parallel`, `--qp` and `--codec` (the last two also from `project.json`); the rest are for `video` (and `--root`, `--chrome`, `--scale` and `--format` for `stills`, and `--root` and `--chrome` for `events`).
+`render` takes `--scale`, `--only`, `--fresh`, `--parallel`, `--qp` and `--codec` (the last two also from `project.json`); the rest are for `video` (and `--root`, `--chrome`, `--scale` and `--format` for `stills`, and `--root` and `--chrome` for `events`).
 
 | Option | Meaning |
 |---|---|
@@ -161,8 +161,9 @@ motlab styles show ad-morph pixel-art
 | `--bitrate` | Use variable bitrate at this many Mbit/s instead of constant QP |
 | `--mux` | `auto`, `mediabunny` or `raw`. Auto tries the in-page MP4 muxer, then a raw bitstream wrapped by ffmpeg |
 | `--reprobe` | Time the encoders again instead of using the saved timings |
-| `--only` | Re-render only these scenes (1-based, comma separated), for example `--only 3` or `--only 3,5`, and reuse the cached parts of the rest. The transitions touching a re-rendered scene are re-rendered too. The cache holds the last render's parts, so pass the same `--scale` as that render. Only for `render`, see [Rendering a project](projects.md#rendering-a-project) |
-| `--parallel` | How many scenes and transitions `render` renders at once, each in a tab of its own; the Chrome processes are reused across parts. Default 3, or fewer on a machine with under 12 CPU threads or 3 GB of free memory. 1 renders them one after another. See [Rendering a project](projects.md#rendering-a-project) |
+| `--only` | Render these scenes again although they did not change (1-based, comma separated), for example `--only 3` or `--only 3,5`, with the transitions touching them. A render draws only what changed since the last one anyway, so this is for a page whose change motlab cannot see. Only for `render`, see [Rendering a project](projects.md#rendering-a-project) |
+| `--fresh` | Render every scene and transition again, instead of reusing the ones that did not change since the last render. Only for `render` |
+| `--parallel` | How many scenes and transitions `render` renders at once. On a GPU each is a tab of one headless Chrome; without a GPU each has a Chrome of its own, reused across parts. Default 3, or fewer on a machine with under 12 CPU threads or 3 GB of free memory. 1 renders them one after another. See [Rendering a project](projects.md#rendering-a-project) |
 | `--root` | Folder to serve. Default is the nearest folder above the page with a `project.json`, else the page's folder |
 | `--chrome` | Path to a Chromium-based browser (Chrome, Chromium, Edge, Brave, etc.). Default: found automatically, or the `CHROME` environment variable |
 | `--format` | `png` or `jpg`, for `stills` |

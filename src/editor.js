@@ -12,7 +12,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { createAccess } from './access.js';
 import { fileAt, historyOn, listCheckpoints, restoreCheckpoint, setHistoryOn } from './history.js';
 import { createLive } from './live.js';
-import { defaultParallel, projectPaths, renderProject } from './project.js';
+import { chromePool, defaultParallel, projectPaths, renderProject } from './project.js';
 import { pageLib, sendFile } from './server.js';
 
 const RECENT = join(homedir(), '.motlab', 'recent.json');
@@ -68,10 +68,9 @@ const scriptJSON = data => JSON.stringify(data).replaceAll('<', '\\u003c').repla
 // domain: serve the viewer to that host name through a reverse proxy, behind a login (src/access.js).
 export function startEditor(target, port = 4173, { domain, password = process.env.MOTLAB_VIEWER_PASSWORD } = {}) {
   const access = createAccess({ domain, password });   // null without a domain
-  if (access) {   // the token file goes with the viewer, also on Ctrl+C or a service manager's stop
-    process.on('exit', () => access.close());
-    for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => process.exit(0));
-  }
+  // What ends with the viewer goes with it, also on Ctrl+C or a service manager's stop: its Chrome and the token file.
+  for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => process.exit(0));
+  if (access) process.on('exit', () => access.close());
   const workspace = process.cwd(), projects = new Map();   // slug -> { root, file }
   const show = dir => {   // a folder as the menu shows it: inside the workspace relative to it, else from ~
     const r = relative(workspace, dir), h = relative(homedir(), dir), slash = p => p.split(sep).join('/');
@@ -97,6 +96,7 @@ export function startEditor(target, port = 4173, { domain, password = process.en
   if (opened) remember(projects.get(opened).file);
 
   let exporting = false;
+  const chromes = chromePool({ keep: 5 * 60000 });   // the next export, after a fix, often comes soon
   const live = createLive();   // file changes and the agent's work, to the open pages (src/live.js)
   const respond = async (req, res) => {
     let url, path;
@@ -217,7 +217,7 @@ export function startEditor(target, port = 4173, { domain, password = process.en
         return json(res, { renumbered: renumbered.map(([id, , n]) => [id, n]), marks: all.filter(m => m.project === v), others: all.filter(m => m.project !== v) });
       } catch (e) { return res.writeHead(400).end(e.message); }
     }
-    if (req.method === 'POST' && sub === '/export') {   // body: { project, scale, tag, parallel }; the render log is streamed back, last line DONE, CANCELLED or ERROR
+    if (req.method === 'POST' && sub === '/export') {   // body: { project, scale, tag, parallel, fresh }; the render log is streamed back, last line DONE, CANCELLED or ERROR
       if (exporting) return res.writeHead(409).end('another export is still running');
       exporting = new AbortController();
       let release, ping;
@@ -227,13 +227,13 @@ export function startEditor(target, port = 4173, { domain, password = process.en
       try {
         const body = await readBody(req);
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-        const { project, scale, tag, parallel } = JSON.parse(body), file = join(root, version(project));
+        const { project, scale, tag, parallel, fresh } = JSON.parse(body), file = join(root, version(project));
         const at = Number.isInteger(parallel) && parallel >= 1 && parallel <= 8 ? parallel : undefined;   // none: as many as defaultParallel picks
         const ext = JSON.parse(readFileSync(file, 'utf8')).codec === 'prores4444' ? 'mov' : 'mp4';
         const rel = `out/${projectPaths(file).name}-${String(tag).replace(/\W/g, '')}.${ext}`;   // out/example-tiktok-1080p.mp4 or .mov
         // Keep the streamed response active while parallel parts buffer logs or wait on another process's render lock.
         ping = setInterval(() => write('\n'), 15000).unref();
-        await renderProject({ dir: file, out: join(root, rel), scale: Number(scale) || 2, parallel: at, signal, log: line => { console.log(line); write(line + '\n'); } });
+        await renderProject({ dir: file, out: join(root, rel), scale: Number(scale) || 2, parallel: at, fresh: fresh === true, chromes, signal, log: line => { console.log(line); write(line + '\n'); } });
         res.end(`DONE ${rel} ${Math.round((Date.now() - started) / 1000)}\n`);
       } catch (e) {
         if (signal.aborted) { console.log('\nExport cancelled'); res.end('CANCELLED\n'); }

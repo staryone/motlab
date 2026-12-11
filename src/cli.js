@@ -17,8 +17,9 @@ import { openInViewer, restartViewer, startViewer, stopViewer, workInViewer } fr
 
 const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, ready, EVENTS) with headless Chrome and WebCodecs.
 
-  motlab render <project> [out.mp4] [--scale 2] [--only 3] [--parallel 3] [--qp 22] [--codec hevc]
-                                                     all scenes and audio in project.json, as one MP4
+  motlab render <project> [out.mp4] [--scale 2] [--only 3] [--fresh] [--parallel 3] [--qp 22] [--codec hevc]
+                                                     all scenes and audio in project.json, as one MP4. Scenes that did
+                                                     not change since the last render are reused
   motlab new    <folder>                             a new project in <folder>, a copy of the sample project to start from
   motlab start                                       the viewer in the background at http://127.0.0.1:4173, for every
                                                      project; the menu lists the projects in this folder.
@@ -83,8 +84,9 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
   --bitrate   use variable bitrate at this many Mbit/s instead of constant QP
   --mux       auto | mediabunny | raw (auto tries Mediabunny, then raw bitstream + ffmpeg -c copy)
   --reprobe   time the encoders again instead of using the saved probe
-  --only      re-render only these scenes (1-based, comma separated) and reuse the cached parts of the rest (render only)
-  --parallel  render this many scenes and transitions at once, each in its own Chrome (render only; default 3, or
+  --only      re-render these scenes (1-based, comma separated) although they did not change (render only)
+  --fresh     re-render every scene instead of reusing the ones that did not change (render only)
+  --parallel  render this many scenes and transitions at once, each in its own tab (render only; default 3, or
               fewer with under 12 CPU threads or 3 GB of free memory)
   --root      folder to serve (default: the nearest folder above the page with a project.json, else the page's folder)
   --chrome    path to Chrome, Edge, Brave or Chromium (default: autodetect, or the CHROME environment variable)
@@ -136,7 +138,7 @@ export async function main(argv) {
   const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     fps: { type: 'string' }, scale: { type: 'string' }, audio: { type: 'string' }, encoder: { type: 'string' }, codec: { type: 'string' },
     workers: { type: 'string' }, bitrate: { type: 'string' }, qp: { type: 'string' }, mux: { type: 'string' }, root: { type: 'string' }, chrome: { type: 'string' },
-    only: { type: 'string' }, domain: { type: 'string' }, parallel: { type: 'string' }, note: { type: 'string' }, scene: { type: 'string' }, done: { type: 'boolean' },
+    only: { type: 'string' }, fresh: { type: 'boolean' }, domain: { type: 'string' }, parallel: { type: 'string' }, note: { type: 'string' }, scene: { type: 'string' }, done: { type: 'boolean' },
     format: { type: 'string' }, file: { type: 'string' }, reprobe: { type: 'boolean' }, cpu: { type: 'boolean' }, at: { type: 'string' }, click: { type: 'string', multiple: true }, exclude: { type: 'string', multiple: true }, box: { type: 'string' }, points: { type: 'string' }, not: { type: 'string', multiple: true }, name: { type: 'string' }, range: { type: 'string' }, want: { type: 'string', multiple: true }, json: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, foreground: { type: 'boolean' }, gpu: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
   } });
@@ -220,7 +222,7 @@ export async function main(argv) {
   }
   if (mode === 'render') {
     if (!page) throw new Error('render needs a project folder or project file');
-    await renderProject({ dir: page, out, scale: num('scale', v.scale, { min: 0.01 }), only: only(v.only), parallel: num('parallel', v.parallel, { min: 1, int: true }),
+    await renderProject({ dir: page, out, scale: num('scale', v.scale, { min: 0.01 }), only: only(v.only), fresh: v.fresh, parallel: num('parallel', v.parallel, { min: 1, int: true }),
       qp: num('qp', v.qp, { min: 0, int: true }), codec: oneOf('codec', v.codec, ['auto', 'h264', 'hevc', 'prores4444']) });
     return 0;
   }

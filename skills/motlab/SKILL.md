@@ -136,10 +136,10 @@ its message says why; never stash, reset or discard their changes. The new skill
    Many rounds are normal; keep going until the user is happy.
 9. **The render is the user's.** They press Export in the viewer and pick 720p, 1080p, 1440p or 4K. If their computer
    is busy or slows down while it renders, the same menu sets "Scene yang dirender bersamaan" to 1. The file lands in
-   `<video>/out/<folder>-<resolution>.mp4` (4K as `-2160p`). After fixing one scene, they can re-render just that scene
-   from the command line instead of a full export: `motlab render <project> --only N`, where N is the scene's number
-   in `project.json`; the rest comes from the cache of the last render, so give the same `--scale` as that render
-   (for a 1920x1080 page, 2 for a 4K export and 1 for 1080p), or every scene is rendered again. To look at an export they ask about, tile one frame a
+   `<video>/out/<folder>-<resolution>.mp4` (4K as `-2160p`). An export renders only the scenes that changed since the
+   last one at that size, so the export after a fix takes seconds. When a scene shows something motlab cannot see change
+   (a file from a remote URL, the time of day), the switch "Render ulang semua scene" in the same menu renders them all;
+   from the command line that is `motlab render <project> --fresh`. To look at an export they ask about, tile one frame a
    second into a single image: `ffmpeg -i out.mp4 -vf "fps=1,scale=480:-1,tile=6x10" -frames:v 1 sheet.jpg`.
 
 **Paid tools:** generating a voice, music or anything else on a paid service (ElevenLabs, Suno and the like) spends the

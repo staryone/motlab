@@ -1,6 +1,7 @@
 // Launches headless Chrome on the real GPU and talks to it over the DevTools protocol (no dependency: Node's WebSocket).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -96,6 +97,10 @@ export function gpuFlags(env = process.env) {
 // buys nothing here; add the flag when root, and only then.
 export const SANDBOX_FLAGS = typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : [];
 
+// What Chrome otherwise fills a profile with and a render has no use for: its own downloads, and the extensions it
+// installs for programs on the machine.
+const QUIET_FLAGS = ['--disable-extensions', '--disable-component-extensions-with-background-pages', '--disable-component-update', '--disable-background-networking', '--disable-default-apps', '--disable-sync'];
+
 const live = new Set();
 process.on('exit', () => { for (const c of live) c.killSync(); });
 
@@ -104,14 +109,14 @@ process.on('exit', () => { for (const c of live) c.killSync(); });
 export async function launchChrome({ chromePath, extraArgs = [], profile: keep }) {
   const profile = keep || mkdtempSync(join(tmpdir(), 'motlab-chrome-'));
   const proc = spawn(chromePath, [
-    '--headless=new', ...gpuFlags(), ...SANDBOX_FLAGS,
+    '--headless=new', ...gpuFlags(), ...SANDBOX_FLAGS, ...QUIET_FLAGS,
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     '--window-size=1920,1080', ...extraArgs, 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
-  let ws = null, closed = false;
+  let ws = null, closed = false, hasGpu;
   const pending = new Map(), listeners = new Map();
   const rejectAll = msg => {
     closed = true;
@@ -125,14 +130,15 @@ export async function launchChrome({ chromePath, extraArgs = [], profile: keep }
       p.no(new Error(msg));
     }
   };
-  const killSync = () => {
+  const RM = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+  const kill = () => {
     try { ws?.close(); } catch {}
     rejectAll('Chrome connection closed');
     if (proc.exitCode === null && proc.signalCode === null) {
       try { proc.kill('SIGKILL'); } catch { try { proc.kill(); } catch {} }
     }
-    if (!keep) try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   };
+  const killSync = () => { kill(); if (!keep) try { rmSync(profile, RM); } catch {} };
 
   try {
     const wsUrl = await new Promise((ok, no) => {
@@ -188,14 +194,23 @@ export async function launchChrome({ chromePath, extraArgs = [], profile: keep }
 
     const chrome = {
       send, on, killSync, rejectSession,
+      get closed() { return closed; },
       async close() {
         live.delete(chrome);
-        if (proc.exitCode !== null || proc.signalCode !== null) return chrome.killSync();
-        const gone = new Promise(r => proc.once('exit', r));
-        try { await Promise.race([send('Browser.close'), new Promise(r => setTimeout(r, 2000))]); } catch {}
-        await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]);
-        chrome.killSync();
+        if (proc.exitCode === null && proc.signalCode === null) {
+          const gone = new Promise(r => proc.once('exit', r));
+          try { await Promise.race([send('Browser.close'), new Promise(r => setTimeout(r, 2000))]); } catch {}
+          await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]);
+        }
+        kill();
+        // not rmSync: clearing out a profile takes up to a second, and a render has ffmpeg to run meanwhile
+        if (!keep) await rm(profile, RM).catch(() => {});
       },
+      // Whether Chrome draws on a GPU. Without one it draws in software, all its tabs on one thread.
+      onGpu: () => hasGpu ??= send('SystemInfo.getInfo').then(({ gpu }) => {
+        const name = gpu.auxAttributes?.glRenderer;
+        return !!name && !/swiftshader|llvmpipe|basic render/i.test(name);
+      }),
     };
     live.add(chrome);
     chrome.version = (await Promise.race([

@@ -5,13 +5,13 @@ How `motlab render`, `motlab video` and Export turn scene pages into an MP4, how
 ## Steps
 
 1. A small static server serves the project folder (the nearest folder above the page with a `project.json`, else the page's folder, or `--root`) on `127.0.0.1`.
-2. Chrome starts with `--headless=new --enable-gpu --force_high_performance_gpu --enable-unsafe-swiftshader` (set `MOTLAB_GPU=default` to leave out `--force_high_performance_gpu` and stay on the default/integrated GPU), plus `--no-sandbox` when motlab runs as root. The GPU actually in use is read from `WEBGL_debug_renderer_info` and printed at the start.
-3. `src/page/runtime.js` is injected into the page. For each frame it calls `renderAt`, makes a `VideoFrame` from the canvas and feeds it to a `VideoEncoder`.
+2. Chrome starts with `--headless=new --enable-gpu --force_high_performance_gpu --enable-unsafe-swiftshader` (set `MOTLAB_GPU=default` to leave out `--force_high_performance_gpu` and stay on the default/integrated GPU), plus `--no-sandbox` when motlab runs as root, and with its extensions, component updates and background networking off: on the test laptop a new profile otherwise loaded four extensions that programs on the machine had installed, and a project render took 6% longer. The GPU actually in use is read from `WEBGL_debug_renderer_info` and printed at the start.
+3. `src/page/runtime.js` is injected into the page. For each frame it calls `renderAt`, makes a `VideoFrame` from the canvas and feeds it to a `VideoEncoder`. The page is asked about a hardware encoder as soon as it starts loading: the first such question takes a Chrome on Windows 1.5 s, while it lists the machine's encoders, and this way it is answered while the page loads.
 4. Mediabunny muxes the encoded chunks into an MP4 inside the page, which is POSTed to Node. If that fails, the engine retries with a raw Annex B bitstream.
 5. ffmpeg copies the stream (`-c copy`) into the final file. This pass writes BT.709 tags with the encoder's range into the bitstream, joins the parts from parallel mode, adds audio and moves `moov` to the front. It always runs, even after a successful Mediabunny mux, because the encoders tag colour inconsistently (see quirks).
 6. ffprobe counts the frames and duration of the final file. The render fails if they do not match.
 
-A project (`motlab render`, Export) runs these steps once for each scene and transition, three at a time after the first scene by default (`--parallel`, or the number picked in the Export menu), and joins the parts with one more `-c copy` pass ([Rendering a project](projects.md#rendering-a-project)).
+A project (`motlab render`, Export) runs these steps once for each scene and transition that changed since the last render, three at a time by default (`--parallel`, or the number picked in the Export menu), each in a tab of one Chrome when it draws on a GPU, and joins the parts with one more `-c copy` pass ([Rendering a project](projects.md#rendering-a-project)).
 
 Scene paths in `project.json` are file paths, not URLs: write `scene #2.html` as the file is named, with its spaces, `#`, `%` or `?`. The renderer, transitions and the viewer encode each part of the path when they load the page, and take `\` between folders as well as `/`.
 
