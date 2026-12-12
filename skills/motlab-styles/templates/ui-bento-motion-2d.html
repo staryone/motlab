@@ -57,7 +57,7 @@ function render(t) {
       ctx.restore();
     }
 
-    ctx.fillStyle = '#22d3ee'; ctx.font = '700 24px ui-monospace, monospace'; ctx.fillText(c.tag, 40, 66);
+    ctx.fillStyle = '#22d3ee'; ctx.font = '700 28px ui-monospace, monospace'; ctx.fillText(c.tag, 40, 66);
     ctx.fillStyle = '#f4f6fb'; ctx.font = '700 44px system-ui, sans-serif'; ctx.fillText(c.title, 40, 128);
     ctx.fillStyle = '#94a3b8'; ctx.font = '700 76px system-ui, sans-serif'; ctx.fillText(c.value, 40, c.h - 56);
     if (i === 2) drawSpinner(c.w - 110, c.h - 108, 44, t);

@@ -23,6 +23,9 @@ const BARS = [
 function render(t) {
   ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.fillStyle = '#0d1117'; ctx.fillRect(0, 0, W, H);
+  // A slow push for the whole scene, so the chart does not freeze once it has drawn itself
+  const push = 1 + 0.04 * t / TOTAL;
+  ctx.translate(W / 2, H / 2); ctx.scale(push, push); ctx.translate(-W / 2, -H / 2);
 
   // Subtle Manim coordinate grid
   ctx.strokeStyle = 'rgba(88, 166, 255, 0.08)'; ctx.lineWidth = 1.5;
@@ -59,10 +62,20 @@ function render(t) {
     ctx.font = '700 30px ui-monospace, monospace'; ctx.fillText(String(Math.round(b.value * k)), bx + 56, baseY - bh - 18);
     ctx.fillStyle = '#94a3b8'; ctx.font = '600 28px system-ui, sans-serif'; ctx.fillText(b.label, bx + 56, baseY + 42);
   });
+
+  // The payoff: once the bars stand, a trend line draws across their tops and lands on the last one
+  const tk = ease.inOutCubic(prog(t, 1.9, 2.7)), tops = BARS.map((b, i) => [1080 + i * 170 + 56, baseY - (b.value / 130) * 520 - 64]);
+  if (tk > 0) {
+    const reach = tk * (tops.length - 1), last = Math.min(tops.length - 2, Math.floor(reach)), f = reach - last;
+    const head = [lerp(tops[last][0], tops[last + 1][0], f), lerp(tops[last][1], tops[last + 1][1], f)];
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 4; ctx.setLineDash([14, 12]);
+    ctx.beginPath(); ctx.moveTo(...tops[0]); for (let i = 1; i <= last; i++) ctx.lineTo(...tops[i]); ctx.lineTo(...head); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(...head, 10 + 4 * ease.outBack(prog(t, 2.6, 2.9)), 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
 
-window.EVENTS = [{ name: 'curve', t: 0.15 }, { name: 'bars', t: 0.45 }, { name: 'end', t: TOTAL }];
+window.EVENTS = [{ name: 'curve', t: 0.15 }, { name: 'bars', t: 0.45 }, { name: 'trend', t: 1.9 }, { name: 'end', t: TOTAL }];
 window.TOTAL = TOTAL;
 window.renderAt = render;
 window.ready = Promise.resolve().then(() => {

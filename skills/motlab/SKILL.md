@@ -37,7 +37,7 @@ Plan the shots, build all of them properly, and open the viewer. The review happ
 
 **You never render the video.** Don't run `motlab render` or `motlab video` on the project, and don't offer to.
 When the user is happy, they press Export in the viewer and pick a resolution. `motlab stills` (single frames to check
-your own work) and `motlab events` are fine. Render only if the user asks for it in chat in so many words.
+your own work), `motlab check` (how each scene moves) and `motlab events` are fine. Render only if the user asks for it in chat in so many words.
 
 ## The engine
 
@@ -84,17 +84,20 @@ its message says why; never stash, reset or discard their changes. The new skill
        structure + a finish), run `motlab styles compose <id1> <id2> ...` (or `motlab styles show <id>` for a single
        style), read the guide file(s) it prints, and use the merged stack for what the references leave open; where the
        two disagree, the references win and you tell the user which style rule you set aside.
-     - If the user describes a mood, medium or video type without naming a style — or asks you to pick — run
-       `motlab styles pick "<short brief>" --orient <16:9|9:16|1:1>` (or `motlab styles search "<keywords>"`). When
-       their brief already points clearly to a look (or they leave it to you), auto-pick and combine the returned style
-       stack, state in 2–3 lines which styles you combined and why, and start building. When the references and brief are
-       still very open, offer 2–3 concise style combinations from `pick` (plus the option to follow the references alone
-       or another skill) instead of listing the whole catalog. If they ask what styles exist, run `motlab styles families`.
-     `references/technique.md` applies whatever the look.
+     - If they ask for style options or what styles exist, run `motlab styles pick "<short brief>" --orient
+       <16:9|9:16|1:1>` (or `motlab styles search "<keywords>"`, `motlab styles families`), offer two or three of the
+       stacks it returns, a line each, and build from the one they choose.
+     - Otherwise the look comes from the references and the brief alone, not from the catalog: the brand's colours,
+       type and motion. With no references, ask for two or three (a video, an ad or a site whose look they like).
+       When they leave the look to you, choose it from the brief (a palette from the product and the mood words, a
+       typeface, how things move), say in two lines what you chose and why, and build. Don't run `motlab styles pick`
+       for them: a stack picked by keywords mixes looks that do not belong together.
+     `references/technique.md` and `references/direction.md` apply whatever the look.
 2. **Know where it ends.** Find out what the viewer is meant to do afterwards (download, visit, sign up) or which shot
    the video hands over to, and plan the end from there.
-3. **Plan the shots.** Number them (5 to 10 for a short piece, more for longer edits) and give each a duration (on the
-   music's phrases, if the music is there already), what is on screen, what moves, and how it meets the next shot: a
+3. **Plan the shots.** Start from the video's idea in one sentence (`references/direction.md`). Number the shots (5 to
+   10 for a short piece, more for longer edits) and give each a duration (on the music's phrases, if the music is there
+   already), its energy (calm, build, hit, hold), what is on screen, what moves, and how it meets the next shot: a
    hard cut, a shader transition, a layer over the cut, or something carried across inside the pages, as the look
    asks (`technique.md` §3). Post the list in chat in a few lines so the user knows what is coming, then go straight
    on to building. Don't wait for approval, unless the user, the chosen style or another skill they use asks for a
@@ -109,14 +112,18 @@ its message says why; never stash, reset or discard their changes. The new skill
    video from `window.SCENE_START` (`references/sound-and-music.md`, "Timing to music"). Build the effects mix with `mix.py` from the pages' `EVENTS` (`references/sound-and-music.md`), save it
    in `<video>/audio/`, and list it in `project.json` with the music, voiceover and any footage sound, so the viewer
    plays it and Export includes it.
-6. **Check stills yourself.** `motlab stills <page> <outDir> 0.5 1.2 …` (it serves the folder with `project.json`, so
+6. **Check stills and motion yourself.** `motlab stills <page> <outDir> 0.5 1.2 …` (it serves the folder with `project.json`, so
    the page can load files from the whole project), then `python3 scripts/contact_sheet.py <outDir> sheet.jpg` and look at it. Look
    inside every transition at three or four moments as well as at the still parts, and put the references next to the
    stills: a wrong shape, a flipped layout or parts that pass through each other are easy to miss otherwise. Fix what
    `technique.md` or the look's own rules would flag before the user sees it. `motlab stills <video> <outDir> 3.5 7.2`
-   draws frames of the whole video at those times, with transitions and overlays.
+   draws frames of the whole video at those times, with transitions and overlays. Then run `motlab check <video>`: it
+   plays every scene frame by frame and names the moments where nothing moves, moves with no easing or that stop dead,
+   jumps, and text too small or gone too fast. Look at each in stills and fix what is not meant
+   (`references/direction.md` §4).
 7. **Open the viewer.** Run `motlab edit <video>`; it ends at once and prints the address. Give it to the user. Say in
-   a few lines what is in it and what you could not check: you saw stills, not playback, and you cannot hear the sound. Give the
+   a few lines what is in it and what you could not check: you saw stills and measured the motion but did not watch it
+   play, and you cannot hear the sound. Give the
    user the "listen by ear" moments `mix.py` printed.
 8. **Revision rounds.** The user plays the video, steps through it frame by frame, clicks the spot and comments, or
    leaves notes in the viewer and says "kerjakan semua catatan". When they say "this one", "here", "yang ini" or "di
@@ -125,7 +132,8 @@ its message says why; never stash, reset or discard their changes. The new skill
    `motlab stills <scene> <dir> <frame time>` (see below) so you see what they see. Before you change anything, run
    `motlab working <video> --note 3,5 "<what you are doing, a few words>"` with the note numbers (or `--scene 2` for a
    change without a note), so the open viewer marks those scenes as being fixed. Apply every open note, check stills
-   around the change, re-run `mix.py` if beats moved, then run `motlab working <video> --done`. The viewer loads a saved
+   around the change and `motlab check` on the scenes you changed, re-run `mix.py` if beats moved, then run
+   `motlab working <video> --done`. The viewer loads a saved
    scene again by itself, so there is no reload to ask for. Report what changed in plain words.
    `motlab working` keeps a checkpoint of the project before the round and `--done` one after it, so a round can be
    undone: `motlab history <video>` lists them, and `motlab history <video> restore <id> [--file scenes/02.html]` puts
@@ -324,7 +332,8 @@ Before the video is shared, settle these with the user:
 | When you are… | Read |
 |---|---|
 | building and checking any scene: measuring assets, beat times, shot changes, accurate motion, legible text | `references/technique.md` |
-| using, searching, auto-picking or combining ready-made looks, or writing one down from a reference video | the motlab-styles skill (`motlab styles families\|search\|pick\|compose\|show`) |
+| directing: the idea, contrast and rhythm between shots, motion that feels alive, reading `motlab check` | `references/direction.md` |
+| a ready-made look the user names or asks options for: searching and combining them, or writing one down from a reference video | the motlab-styles skill (`motlab styles families\|search\|pick\|compose\|show`) |
 | editing screen recordings or camera footage | `references/footage.md` |
 | screens and cards floating in 3D, or real models with three.js | `references/engine-3d.md` |
 | 2D & 2.5D multiplane parallax, fake-3D camera tricks (2D dolly-zoom, `gl3d.js` stages), 2D lighting and tactile textures | `references/cinematography-2d-25d.md` |
@@ -349,8 +358,9 @@ and how to install it before you start.
 
 ## Scripts and templates
 
-- The engine: `motlab stills` to check frames, `motlab events` to dump the beat list, `motlab styles` to search,
-  auto-pick and combine looks from `motlab-styles`, `motlab edit` for the viewer.
+- The engine: `motlab stills` to check frames, `motlab check` to see how each scene moves, `motlab events` to dump
+  the beat list, `motlab styles` to search and combine looks from `motlab-styles` when the user asks for one,
+  `motlab edit` for the viewer.
   `motlab render` and `motlab video` are the user's (see the top). Chrome always runs on the GPU.
 - `templates/template-2d.html`, `template-3d.html` (gl3d.js), `template-three.html` and `template-p5.html`: starting
   points for scenes. The three.js and p5.js templates load their library from a CDN, so they need the network.

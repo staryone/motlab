@@ -58,6 +58,7 @@ building. The look decides which kind; with nothing in the references or the bri
 
 - [ ] Every shot change is the one the plan says
 - [ ] Stills checked at three or four points inside every transition, not only on the holds
+- [ ] `motlab check` run, and each moment it names looked at in stills (`direction.md` §4)
 - [ ] Things placed by their visible bounds, measured, not guessed
 - [ ] Assets crisp at 4K where the camera gets close
 - [ ] Beat times in one block, events derived from them

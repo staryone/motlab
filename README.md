@@ -27,6 +27,7 @@ The ad above (19 seconds, 7 scenes) was made with motlab and its skill, reviewed
 ## What it does
 
 - Your agent writes each scene as a canvas page from your references and a short brief, in the look your references set.
+- Before you see it, the agent checks how every scene moves: `motlab check` plays each one frame by frame and names where nothing moves, moves with no easing or that stop dead, jumps, and text too small or gone before it can be read.
 - The viewer plays the real pages with their audio, frame by frame, on a timeline you can zoom and step through.
 - You mark what to change on the frame itself, with a click, a box, a pencil stroke or a time range, and a note on each. The agent reads the notes from `selection.json` and works through them by number.
 - The viewer reloads a scene as soon as the agent saves it, shows which scenes the agent is working on, and keeps a history of the project to compare and restore.

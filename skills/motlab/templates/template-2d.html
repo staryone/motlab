@@ -7,9 +7,11 @@
   canvas { display: block; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; }
 </style></head><body><canvas id="c"></canvas>
 <script>
-// A plain 2D starting point: the page contract, one block of beat times, timing helpers and one example move. It has
-// no look of its own. The look comes from the user's references, another skill, or a style from motlab-styles, whose
-// templates start from the same contract. Copy the page, rename it and replace draw().
+// A plain 2D starting point: the page contract, one block of beat times, timing helpers and one example move that
+// does what references/direction.md asks (a pull back before it, an overshoot that settles, the title overlapping the
+// landing, a slow push so the hold is not frozen). It has no look of its own. The look comes from the user's
+// references, another skill, or a style from motlab-styles, whose templates start from the same contract. Copy the
+// page, rename it and replace draw().
 // Page contract: renderAt(t), TOTAL, ready, EVENTS, ?t=, ?scale=.
 const W = 1920, H = 1080;
 const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
@@ -17,8 +19,8 @@ const cv = document.querySelector('#c'), ctx = cv.getContext('2d');
 cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
 
 // Every time in the scene comes from here, so a note like "slower here" changes one number.
-const B = { moveIn: 0.4, moveEnd: 1.6, title: 1.2, END: 4 };
-window.EVENTS = [{ name: 'land', t: B.moveEnd }, { name: 'title', t: B.title }];
+const B = { wind: 0.25, go: 0.5, land: 1.3, title: 1.05, END: 4 };
+window.EVENTS = [{ name: 'land', t: B.land }, { name: 'title', t: B.title }];
 
 // ---- timing helpers (the same as in /__motlab/motion.js, which a module page can import instead) ----
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -26,6 +28,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const prog = (t, from, to) => clamp((t - from) / (to - from));   // 0..1 between two times
 const outCubic = k => 1 - (1 - clamp(k)) ** 3;
 const inOutCubic = k => (k = clamp(k), k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
+const outBack = k => (k = clamp(k) - 1, 1 + 2.70158 * k ** 3 + 1.70158 * k ** 2);   // overshoots a little, then settles
 
 // ---- optional: held poses and a seeded jitter, for animation that should step instead of glide ----
 const POSES = 0;   // 0 = smooth time; 12 or 8 holds that many poses a second (render at 24 fps then)
@@ -33,16 +36,22 @@ const hash = n => { const s = Math.sin(n * 91.345) * 24634.6345; return s - Math
 
 function draw(g, t) {   // in the page's own 1920x1080 units
   g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, W, H);
+  // a slow push for the whole scene, still going at the cut, so the frame lives after the move is over
+  const push = 1 + 0.05 * t / B.END;
+  g.save(); g.translate(W / 2, H / 2); g.scale(push, push); g.translate(-W / 2, -H / 2);
 
-  const k = inOutCubic(prog(t, B.moveIn, B.moveEnd));
-  g.beginPath(); g.arc(lerp(360, W / 2, k), H / 2, 90, 0, Math.PI * 2);
+  // the example move: back 40 px first, then across, overshooting the middle a little and settling
+  const x = t < B.go ? 360 - 40 * inOutCubic(prog(t, B.wind, B.go)) : lerp(320, W / 2, outBack(prog(t, B.go, B.land)));
+  g.beginPath(); g.arc(x, H / 2, 90, 0, Math.PI * 2);
   g.fillStyle = '#e8e8e8'; g.fill();
 
-  const a = outCubic(prog(t, B.title, B.title + 0.5));
+  // the title starts before the circle has landed, so the two moves overlap
+  const a = outCubic(prog(t, B.title, B.title + 0.6));
   g.globalAlpha = a; g.fillStyle = '#e8e8e8'; g.textAlign = 'center';
   g.font = `600 64px Head, system-ui, sans-serif`;
-  g.fillText('Replace this scene.', W / 2, H / 2 + 220 - 20 * (1 - a));
+  g.fillText('Replace this scene.', W / 2, H / 2 + 220 - 30 * (1 - a));
   g.globalAlpha = 1;
+  g.restore();
 }
 
 function render(t) {

@@ -3,6 +3,7 @@ import { cpSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { checkMotion } from './check.js';
 import { depthMaps } from './depth.js';
 import { matteClip } from './matte.js';
 import { checkSounds, tally } from './sfx.js';
@@ -41,6 +42,8 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
   motlab stills <project> <outDir> <t1> <t2> ...     frames of the whole video at those times, with transitions and overlays
   motlab video  <page.html> <out.mp4> [--fps 24] [--scale 2] [--audio file] [--encoder auto|hw|sw] [--workers N]
   motlab events <page.html> <out.json>
+  motlab check  <page.html|project>                  how each scene moves, frame by frame: where nothing moves, moves at an
+                                                     even speed or that stop dead, jumps, text too small or too short to read
   motlab depth  <image> [<image> ...] [--cpu]        a depth map of each photo or frame, nearer lighter, as
                                                      <name>.depth.png next to it, for depth_layers.py. The model
                                                      (Depth Anything V2 Small, about 70 MB) is downloaded on the first
@@ -226,7 +229,13 @@ export async function main(argv) {
       qp: num('qp', v.qp, { min: 0, int: true }), codec: oneOf('codec', v.codec, ['auto', 'h264', 'hevc', 'prores4444']) });
     return 0;
   }
-  if (!['stills', 'video', 'events'].includes(mode)) throw new Error(`unknown mode "${mode}" (render, new, start, edit, stop, restart, working, history, stills, video, events, depth, matte, sfx, doctor, setup, update, uninstall, help or version)`);
+  if (mode === 'check') {
+    if (!page) throw new Error('check needs a scene page or a project folder');
+    if (out) throw new Error(`unexpected arguments: ${[out, ...rest].join(' ')}`);
+    await checkMotion(page, { chrome: v.chrome });
+    return 0;
+  }
+  if (!['stills', 'video', 'events'].includes(mode)) throw new Error(`unknown mode "${mode}" (render, new, start, edit, stop, restart, working, history, stills, video, events, check, depth, matte, sfx, doctor, setup, update, uninstall, help or version)`);
   if (!page || !out) throw new Error(`${mode} needs a page and an output path`);
   const common = { page, root: v.root, chrome: v.chrome };
 
