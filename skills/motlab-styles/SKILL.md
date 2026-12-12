@@ -49,7 +49,7 @@ Styles do not have to be chosen one at a time. Combine styles across **6 composa
 1. Use the catalog when the user names a style or asks for options, not on your own: a stack picked by keywords from a brief mixes looks that do not belong together, and a look the user did not ask for comes from their references and brief. For named styles run `motlab styles compose <ids...>` or `motlab styles show <id>`. For options run `motlab styles pick "<brief>"`, offer two or three of the stacks it returns, a line each, and build from the one they choose.
 2. Read the returned craft guide(s) in `styles/` before planning shots. A style changes the shot plan, not only the finish.
 3. Copy the returned primary template from `templates/` into `<video>/scenes/` next to any motlab helper scripts it uses.
-4. Apply the stack across every scene for what the references leave open, and check the guide's stills checklist before opening the viewer.
+4. Apply the stack across every scene for what the references leave open. Before opening the viewer, check the guide's stills checklist and run `motlab check <video>` (the motlab skill's step 6, read with its `references/direction.md`): the style says how things should move, and the check shows how they do. Where the style asks for stillness, such as Ad morph's end card, its note is meant.
 5. With an asset kit (`motlab-assets`), the kit's `style.md` sets how assets are drawn and `motlab-styles` sets how scenes move and finish. Where the two disagree, ask the user.
 6. A note from the user beats any style rule. Make the change and mention which rule it broke in case they want the rest of the video to match.
 
