@@ -1,7 +1,22 @@
-# Direction: what the video says, and motion that feels alive
+# Direction: the aim, what the video says, motion that feels alive, and the bar
 
 The look comes from the user's references and brief. This is about directing whatever the look: what each shot is
 for, how the shots differ, and how things move inside them. `technique.md` is about building it accurately.
+
+## Aim
+
+Make the best video you can, not one that is merely correct. A video that only follows the rules looks like every
+other generated video; what makes people stop and watch is a strong idea and the care in every frame. So give it
+your full effort and imagination: don't settle for the first idea that works, take bold risks in the staging, the
+camera, how one shot turns into the next and the light, and push each idea as far as it goes while it still serves
+the brief. Bold means one strong idea carried all the way through with full craft. It does not mean more of
+everything: few words, few sounds and the user's references still hold.
+
+- From the brief, write in one line what the video must be above all (clear, beautiful, funny, fast, premium). When
+  two choices pull apart, that line decides.
+- Separate what the user fixed (the story beats, the words, the brand, the length, the references) from what is
+  open. What they fixed stays. What is open (the staging, the camera, the form of the effects, how shapes transform)
+  is yours to decide, boldly.
 
 ## 1. One idea, said in shots
 
@@ -11,6 +26,8 @@ for, how the shots differ, and how things move inside them. `technique.md` is ab
   up on an empty background is not a hook.
 - Order the shots so they build to a payoff, the moment the idea lands. In an ad the call to action follows it, held
   long enough to read twice.
+- Make the payoff a real surprise or a real pleasure: set up what the viewer expects, then give them more than that.
+  A payoff they saw coming three shots earlier lands flat.
 - Each shot has one thing to look at: the biggest, the brightest, or the one that moves. Put the next shot's subject
   where the eye already is, or carry the eye there with a move.
 
@@ -63,3 +80,51 @@ each moment it names in stills (`motlab stills <scene> <dir> <time>`) before cha
 and what the page draws, and some of what it names is meant. Things that start or stop on the same frame are counted
 as one move, such as a panel and the text on it. It follows texts and pictures drawn straight onto the canvas; a
 three.js or WebGL scene, or text drawn on another canvas first, is measured by its pixels alone.
+
+## 5. Find the look before building all of it
+
+- **Study the references.** For each one, write a line on why it works (where the eye goes, how light, colour and
+  pace carry the mood) and how it was made, in terms the engine can build: a multiplane camera, a shader, a boiling
+  hand-drawn line, a shape that morphs. Take the reasons, never the pictures: no tracing, and no reusing someone
+  else's artwork, assets or brushes.
+- **Study the subject.** How the real thing looks and moves: the product in a hand, the app's real screens, how a
+  material catches light, how an animal moves. Look it up where the references don't show it. Real detail is what
+  separates a crafted shot from a generic one.
+- **Write the look down** in `<video>/style.md`, short:
+  - the look in one sentence ("a dark painting that moves", "a paper desk lit by one lamp")
+  - what it is built around, its star: the light, the type, one colour, the product's material
+  - the line from the Aim: what the video must be above all
+  - what the user fixed and what is open
+  - palette, type, how things move, the finish
+  - a "never" list: the failures this look is prone to (a dark look: muddy shadows, crushed detail; a clean UI
+    look: sterile flat panels, template drop shadows; a hand-made look: a filter over a normal render)
+  - the bars from §6 as this look meets them
+
+  When a style is written down from a reference video (the motlab-styles skill), it goes in the same file.
+- **Build the payoff shot first**, finished, and check it in stills and with `motlab check`. Settle the look on that
+  shot, correct `style.md`, then build the other shots to match it. This is the order you build in, not a step for
+  the user: they still first see the whole video.
+- Before every round of notes, read `style.md` again, so a fix keeps the look. When a note changes the look, change
+  `style.md` too.
+
+## 6. The bar every video meets
+
+Check each of these before the viewer opens. Where the look sets one aside on purpose (pixel art has hard edges and
+no motion blur; a hand-drawn look boils its lines), write a rule just as strict for that look in `style.md`. A bar is
+replaced, never dropped.
+
+- **Frames.** Any frame, paused anywhere, works as a poster: one clear subject, a composition chosen on purpose,
+  nothing cut awkwardly by the edge, and the subject separated from what is behind it by value or colour. Check a
+  contact sheet at one frame a second and inside every transition.
+- **Motion.** The principles in §3. No jitter, popping, parts passing through each other, or a stop that is not
+  meant. Every moment `motlab check` names is fixed or meant.
+- **Light and depth.** A clear direction of light and a front and back to the picture. No banding in gradients and
+  dark areas (add fine grain or dither), no jagged thin lines and edges, and no flicker from frame to frame that is
+  not meant.
+- **Assets and texture.** Sharp at 4K where the camera gets closest. No blur, visible tiling, or texture that slides
+  over its surface instead of moving with it.
+- **Effects.** Part of the world: lit by the same light and moving by the same rules as everything else, never a
+  sticker on top. They are one of the best things in the video, or they are cut.
+- **Text.** `technique.md` §5.
+- **Sound.** `motlab audio-check` with nothing critical or major, no clipping or clicks, and effects placed the way
+  `audio-direction.md` says.

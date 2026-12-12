@@ -9,6 +9,8 @@ The motlab skill knows the engine and workflow: brief, references, shot plan, pa
 
 A style here is a direction, not a recipe to copy blindly. Its numbers keep a video from drifting into generic output where the references and brief leave choices open. The user's references and words always come first.
 
+A style is a floor, not a ceiling. Its numbers are the least the video does: push past them wherever the video gets better, with the same full effort and bold ideas the motlab skill asks for, and give the look a clear identity of its own rather than a copy of the style's examples. Whatever the style, the video meets the motlab skill's bar (`references/direction.md` §6 in that skill: any frame works as a poster, no jitter or popping, no banding or flicker, effects that belong to the world, a clean mix). Where a style rule clashes with a bar, the style may put a rule just as strict in its place, such as pixel art's whole-pixel steps instead of motion blur, never nothing.
+
 ## Discovering, picking and combining styles
 
 This skill holds **4,973 verified permissive-license styles** (MIT, Apache-2.0, BSD, ISC, CC0-1.0, Unlicense, Zlib) in `catalog/` across 13 families, 16 craft guides in `styles/`, and 14 canonical templates in `templates/`. Never dump the raw JSON catalog into chat or context — query it on demand with `motlab styles` (or `node <this-skill>/scripts/styles.mjs` when installed standalone without the CLI):
@@ -47,7 +49,7 @@ Styles do not have to be chosen one at a time. Combine styles across **6 composa
 ## Using a style (or composed stack)
 
 1. Use the catalog when the user names a style or asks for options, not on your own: a stack picked by keywords from a brief mixes looks that do not belong together, and a look the user did not ask for comes from their references and brief. For named styles run `motlab styles compose <ids...>` or `motlab styles show <id>`. For options run `motlab styles pick "<brief>"`, offer two or three of the stacks it returns, a line each, and build from the one they choose.
-2. Read the returned craft guide(s) in `styles/` before planning shots. A style changes the shot plan, not only the finish.
+2. Read the returned craft guide(s) in `styles/` before planning shots. A style changes the shot plan, not only the finish. Then write the stack down as one look in `<video>/style.md` (the motlab skill's `references/direction.md` §5): the look in one sentence, its star, a "never" list of the failures this stack is prone to, which rule came from which style, and which rules the references set aside. Several styles make one look, not a mix of looks.
 3. Copy the returned primary template from `templates/` into `<video>/scenes/` next to any motlab helper scripts it uses.
 4. Apply the stack across every scene for what the references leave open. Before opening the viewer, check the guide's stills checklist and run `motlab check <video>` (the motlab skill's step 6, read with its `references/direction.md`): the style says how things should move, and the check shows how they do. Where the style asks for stillness, such as Ad morph's end card, its note is meant.
 5. With an asset kit (`motlab-assets`), the kit's `style.md` sets how assets are drawn and `motlab-styles` sets how scenes move and finish. Where the two disagree, ask the user.

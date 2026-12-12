@@ -23,6 +23,14 @@ references leave something open, not a look to copy exactly. When the references
 colours, their pace or their type, and a style says otherwise, follow the references and tell the user which of the
 style's rules you set aside. Never fall back on a house style.
 
+**Aim for the best video you can make.** Treat every video as a piece for your showreel, not a task to get through.
+A video that only follows the rules looks like every other generated video; the idea and the care in every frame are
+what make it worth watching. So put your full effort and imagination into it, don't stop at the first idea that
+works, and take bold risks in the staging, the camera, the transitions and the light. Push each idea as far as it
+goes while it still serves the brief: bold means one strong idea carried through with full craft, not more of
+everything, and the user's references and the restraint below still hold. With or without a style, every video meets
+the same bar (`references/direction.md`, Aim and §6).
+
 **Visuals first, minimal text.** Keep on-screen text as sparse as possible — let motion, lighting, framing and craft
 carry the scene. Put text on screen only when the brief, references or scene purpose genuinely needs it (such as a
 title, CTA, short label or spoken caption). When text is needed, keep it short, bold and clean; never invent decorative
@@ -93,6 +101,9 @@ its message says why; never stash, reset or discard their changes. The new skill
        typeface, how things move), say in two lines what you chose and why, and build. Don't run `motlab styles pick`
        for them: a stack picked by keywords mixes looks that do not belong together.
      `references/technique.md` and `references/direction.md` apply whatever the look.
+   - Study the references (why each works and how it was made) and the real subject, then write the look in a short
+     `<video>/style.md`: the look in one sentence, its star, what the video must be above all, what the user fixed,
+     a "never" list and the bars it meets (`references/direction.md` §5 and §6).
 2. **Know where it ends.** Find out what the viewer is meant to do afterwards (download, visit, sign up) or which shot
    the video hands over to, and plan the end from there.
 3. **Plan the shots.** Start from the video's idea in one sentence (`references/direction.md`). Number the shots (5 to
@@ -105,7 +116,8 @@ its message says why; never stash, reset or discard their changes. The new skill
 4. **Build every scene.** Write the real scenes in `<video>/scenes/` and list them in `<video>/project.json`. Keep the page contract (below). Keep all of a page's beat times together in one
    constant near the top, so changing the timing means editing one place. Footage goes in as a layer (`references/footage.md`). Copy templates and scripts from this skill's
    folder next to the scenes as needed. Every scene is finished work, built to `technique.md` and the chosen look: no
-   placeholder frames, rough sketches or shots left for later.
+   placeholder frames, rough sketches or shots left for later. Build the payoff shot first, settle the look on it in
+   stills and `motlab check`, correct `style.md`, then build the rest to match.
 5. **Sound, now or later.** Music and effects can come after the picture. Read `references/audio-direction.md` before placing cues so effects stay selective and balanced rather than over-swooshed. The first build may be silent, or carry only the music if the user already gave it (or a free track from `scripts/get_sfx.py search "..." --music`, or a bar-locked underscore from `scripts/synth_music.py`). `scripts/beats.py` gives beats, bars, phrases and sections in video time, and `beats.py cut` makes a track the video's length while keeping its ending; each scene knows where it starts from `window.SCENE_START` (`references/sound-and-music.md`). Build effects with `mix.py` from the pages' `EVENTS` (`--context music-led|voice-led|sfx-only`). With music, pass `--music` so each effect sits over what the music does there, and `--full-mix --lufs -14` to write the whole soundtrack as the one file in `project.json`. Verify with `motlab audio-check` (and `--audition` HTML if useful).
 6. **Check stills and motion yourself.** `motlab stills <page> <outDir> 0.5 1.2 …` (it serves the folder with `project.json`, so
    the page can load files from the whole project), then `python3 scripts/contact_sheet.py <outDir> sheet.jpg` and look at it. Look
@@ -115,7 +127,8 @@ its message says why; never stash, reset or discard their changes. The new skill
    draws frames of the whole video at those times, with transitions and overlays. Then run `motlab check <video>`: it
    plays every scene frame by frame and names the moments where nothing moves, moves with no easing or that stop dead,
    jumps, and text too small or gone too fast. Look at each in stills and fix what is not meant
-   (`references/direction.md` §4).
+   (`references/direction.md` §4). Then hold the video to the bar in `references/direction.md` §6, or the stricter
+   rules `style.md` put in place of it: any frame works as a poster.
 7. **Open the viewer.** Run `motlab edit <video>`; it ends at once and prints the address. Give it to the user. Say in
    a few lines what is in it and what you could not check: you saw stills and measured the motion but did not watch it
    play, and you cannot hear the sound. Give the
@@ -123,7 +136,7 @@ its message says why; never stash, reset or discard their changes. The new skill
 8. **Revision rounds.** The user plays the video, steps through it frame by frame, clicks the spot and comments, or
    leaves notes in the viewer and says "kerjakan semua catatan". When they say "this one", "here", "yang ini" or "di
    sini", or mention notes, read `<video>/selection.json` first (and look at `<video>/selection/<n>.png` for each note
-   with a box or point), then grab that frame with
+   with a box or point) and `<video>/style.md`, so the fix keeps the look, then grab that frame with
    `motlab stills <scene> <dir> <frame time>` (see below) so you see what they see. Before you change anything, run
    `motlab working <video> --note 3,5 "<what you are doing, a few words>"` with the note numbers (or `--scene 2` for a
    change without a note), so the open viewer marks those scenes as being fixed. Apply every open note, check stills
@@ -160,6 +173,7 @@ promo/
   footage/              video clips used in scenes
   audio/                music, voiceover, the effects mix
   project.json          the video
+  style.md              the look, written down (references/direction.md §5)
   scenes/               one page per scene
   .motlab/history/      checkpoints of the project, from motlab working and the viewer
   out/                  the user's exports
@@ -327,7 +341,7 @@ Before the video is shared, settle these with the user:
 | When you are… | Read |
 |---|---|
 | building and checking any scene: measuring assets, beat times, shot changes, accurate motion, legible text | `references/technique.md` |
-| directing: the idea, contrast and rhythm between shots, motion that feels alive, reading `motlab check` | `references/direction.md` |
+| directing: the aim, the idea, contrast and rhythm between shots, motion that feels alive, reading `motlab check`, finding and writing down the look, the bar every video meets | `references/direction.md` |
 | a ready-made look the user names or asks options for: searching and combining them, or writing one down from a reference video | the motlab-styles skill (`motlab styles families\|search\|pick\|compose\|show`) |
 | editing screen recordings or camera footage | `references/footage.md` |
 | screens and cards floating in 3D, or real models with three.js | `references/engine-3d.md` |
