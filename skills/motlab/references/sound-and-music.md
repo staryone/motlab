@@ -37,6 +37,7 @@ their onset and length in `mix.py`'s printout.
   copies the matches with their credit lines. Without a key Openverse allows 20 requests a minute and 200 a day. Most
   results are Freesound's MP3 previews, which are fine for UI sounds and whooshes. Ask before downloading, and tell the
   user which sounds need a credit.
+- Prefer recorded sounds with a named licence. Synthesis is for short UI tones and for when nothing else is there.
 - With no library, `python3 scripts/synth_sfx.py sounds/` writes the nine starter 48 kHz WAVs (`whoosh`, `pop`, `tick`, `thud`, `shutter`, `riser`, `air bed`). For bespoke multi-layer, key-tuned or palette-matched cues (`minimal`, `warm`, `retro`, `cinema`), generate individual recipes or anti-machine-gun variation pools (`--recipe whoosh_big --ease ease-out`, `--recipe modal_wood --variants 5 --meta sounds/sounds.json`, `--recipe air_bed --dur 6` for seamless loops). Complex organic recordings (a coin, real footsteps, animals) still come best from real recordings checked with `motlab sfx`.
 - If the user has optional external audio tools connected (`python3 scripts/audio_bridge.py probe` / `motlab doctor`, or ElevenLabs / earshot MCP tools in the session) and explicitly authorizes generating sounds or inspecting mixes, use those MCP tools directly or invoke `audio_bridge.py` cleanly. Paid APIs spend credits, so always ask first.
 
@@ -72,6 +73,16 @@ beat) or `"beat": 12` (the twelfth beat of the track). A bed can end on `"to_bar
 `mix.py` lists every field.
 
 - `role` sets both headroom and alignment cleanly by `--context` (`balanced`, `music-led`, `voice-led`, `sfx-only` or `legacy`). Instead of pushing everything near full scale, modern presets keep hero accents impactful (`hit -8..-7`, `sting -9`, `sub -12`) while seating motion/UI softly underneath (`whoosh -19..-16`, `swish -20..-19`, `pop/tap/ui -24..-20`, `click/tick/key -27..-22`, `hover -33..-30`, `ambience -33..-30`). Pass `--context legacy` for the older peak levels (`hit -4`, `whoosh -9`, `ui -14`, `ambience -24`), or override any cue with `"db"`.
+- With `--music`, the role no longer sets a fixed level: each cue lands a few dB over what the music is doing just
+  before it (`hit` +7.5, `pop` and `whoosh` +8.5, `click` +6.5, `tick` +3; medians measured for music-led launch films,
+  from earshot's launch kit). `"over": 10` changes one cue, and `"db"` still sets a fixed level. A short sound over
+  very loud music is held at -1 dBFS and printed as such.
+- The anchor is the point of the sound placed on the beat: struck sounds on the moment they become audible (past any
+  silence at the start of the file), a whoosh on its loudest point, a riser on its end. Without a role, `align` is
+  `auto`: `start` if the sound peaks within 60 ms of becoming audible, `arrive` (first within 3 dB of the peak) if it
+  is nearly full at least 100 ms before its peak, `peak` otherwise. Set `"align"` to `start`, `arrive`, `peak` or
+  `end` to choose; the printout marks automatic choices with `*`. Cue files from before 2026-11-13 without `align`
+  used `peak`; add `"align": "peak"` to keep that.
 - `"files": ["tap_01.wav", "tap_02.wav", ...]` (or `"vary": true` / `--vary`) cycles variants or jitters pitch/gain so repeated UI/step hits never machine-gun.
 - Visual `EVENTS` metadata (`{ name, t, dur?, ease?, pan?, dist? }`) feeds `mix.py` directly: `whoosh`/`swish` auto-align their peak to `ease` (`ease-out 0.25`, `ease-in-out 0.50`, `ease-in 0.75`), screen `pan` maps left/right, and `dist` applies subtle high-frequency softening and optional `--room` send.
 - If `--lib` contains a `sounds.json` (from `synth_sfx.py --meta`), `mix.py` reads its measured `sync.at` anchor automatically.
@@ -83,11 +94,29 @@ beat) or `"beat": 12` (the twelfth beat of the track). A bed can end on `"to_bar
 
 ### 4. Mix
 
+With music, build the whole soundtrack and list only that file in `project.json`, so the viewer and the export play
+the same sound:
+
 ```bash
-python3 scripts/mix.py cues.json "<video>/audio/sfx.wav" --lib sounds/ --events events.json --context music-led --vary --lufs -20 --tp -2.0
+python3 scripts/mix.py cues.json "<video>/audio/master.wav" --lib sounds/ --events events.json --context music-led --vary \
+    --music "<video>/audio/music.mp3" --beats "<video>/audio/beats.json" --full-mix --lufs -14
 ```
 
-It reads WAV, AIFF, MP3, FLAC, OGG, Opus and M4A. Pass `--voice <video>/audio/voice.wav` (plus `--voice-carve`) to duck and gently dip 2.4 kHz presence when speech speaks; pass `--lufs -20` (for an SFX stem under music) or `--lufs -14` (full mix) to master via ITU-R BS.1770-4 and Hamalainen's zero-latency 4x true-peak limiter.
+`--beats` also gives where the music starts and is read from, as in `project.json`; `--music-volume` is its `volume`.
+With `--voice <video>/audio/voice.wav` (the voice as it plays in the video, from 0 s), the music and the effects drop
+9 dB while it speaks (`--duck 6` for less), `--voice-carve` also dips 2.4 kHz, and the printout says how far the voice
+sits over the music. `--full-mix --lufs -14` masters it with a true-peak limiter at -1 dBTP.
+
+To keep the music as its own entry in `project.json` instead, pass `--music` without `--full-mix`: the effects are
+still set against it. Without music, leave a sparse effects track at its role levels: normalizing three clicks to a
+loudness target pushes them some 20 dB up, so `--lufs` skips that and says so.
+
+```bash
+python3 scripts/mix.py cues.json "<video>/audio/sfx.wav" --lib sounds/ --events events.json --context music-led --vary
+```
+
+It reads WAV, AIFF, MP3, FLAC, OGG, Opus and M4A. For each cue it prints how far the anchor landed from its beat
+(0 ms is right; more than a frame is a bug) and, with `--music`, how far it sits over the music.
 
 Before opening the viewer, verify the audio with numerical "ears":
 
@@ -96,12 +125,12 @@ motlab audio-check "<video>/audio/sfx.wav" --events events.json --context music-
 motlab audio-check "<video>/out/<name>.mp4" --film --target-lufs -14
 ```
 
-This checks `CLIP`, `DC`, `CLICK`, `CUT_HEAD/TAIL`, `MONO_LOSS > 3 dB`, `HAAS_ECHO > 30 ms`, loop seams (`--loop`), voice masking (`--voice`), over-spotting warnings, and prints a 10-band octave time-slice readout (`--readout`) plus a loudness-matched HTML audition sheet (`--audition`).
+This checks `CLIP`, `DC`, `CLICK`, `CUT_HEAD/TAIL`, `MONO_LOSS > 3 dB`, `HAAS_ECHO > 30 ms`, loop seams (`--loop`), voice masking (`--voice`) and over-spotting, and prints a 10-band octave time-slice readout (`--readout`). `--audition` writes a loudness-matched HTML page with the audio inside it, so it plays when opened from disk.
 
 It warns about:
 
 - a cue outside 0 to `--len`, which is cut off or silent (often a per-scene event time missing its scene's start);
-- one file five or more times in a row (except ticks and keys): use another file or vary `pitch`;
+- one file five or more times in a row (except ticks and keys, or with `--vary`): use another file or vary `pitch`;
 - `tick`, `key` and `pop` cues closer than 66, 87 and 114 ms, where they start to blur (from earshot's launch kit).
 
 Last, it lists up to five moments to **listen to by ear**: the first sound, the loudest cue, the busiest second, any
@@ -110,9 +139,8 @@ moments on to the user when you open the viewer.
 
 A full sound bed usually has three layers: two to four quiet beds (a soft tonal pad, a high airy layer, a faint
 texture) that lift towards the reveal; soft whooshes (-26 to -33 dB) under camera and object moves; and the hits, pops
-and clicks on top, with a riser and a low hit under the final reveal. Measure the loudness with
-`ffmpeg -i sfx.wav -af loudnorm=print_format=summary -f null -` and look at a waveform (`showwavespic`) for silent
-stretches. An effects-only track around -20 LUFS with peaks below -2 dBFS leaves room for music.
+and clicks on top, with a riser and a low hit under the final reveal. Look at a waveform (`showwavespic`) for silent
+stretches. Beside music, set the effects against it with `--music` rather than normalizing them to a loudness.
 
 ### 5. Add it to the project
 
@@ -210,9 +238,13 @@ their plan.
   drop, outro, instrumental) with the lift landing on the video's biggest moment. For example: "warm minimal house, 97 BPM, instrumental, soft round kick, muted
   plucks, gentle chords, bright and calm", or "playful indie electronic, 97 BPM, instrumental, hand claps, bouncy bass,
   toy-piano melody, cheerful".
-- For tracks whose duration exceeds the animation, edit strictly on bar boundaries so the track keeps its real intro and ending:
+- For a track longer than the video, cut it to the video's length so that it ends on its own ending:
   `python3 scripts/beats.py cut <video>/audio/music.mp3 <video>/audio/beats.json <video>/audio/music-cut.wav --target 18.0`.
+  Whole bars go from the middle, at a bar line, and any rest comes off the intro (or up to half a second of silence is
+  added at the start). Use the new file with `"from": 0` and no `"duration"`, and the `music-cut.beats.json` written
+  next to it, which has the beats and bars of the result.
 - When the user has no music yet and wants a royalty-free underscore locked to exact bars/key immediately offline, generate one with `synth_music.py`:
   `python3 scripts/synth_music.py <video>/audio/music.wav --preset minimal-pulse --bars 8 --bpm 112 --key C:maj --beats-out <video>/audio/beats.json`.
-  (Or check external generators only when requested: Suno, ElevenLabs Music MCP/`audio_bridge.py elevenlabs-music`, or local `ACE-Step`/`MMAudio` via `audio_bridge.py`.)
+  Treat it as a placeholder: a produced track with a licence sounds far better in the finished video.
+  (Or check external generators only when requested: Suno, ElevenLabs Music MCP/`audio_bridge.py elevenlabs-music`, or a local ACE-Step server via `audio_bridge.py`. `audio_bridge.py local-foley` uses MMAudio, whose weights are CC-BY-NC 4.0: not for client or commercial work.)
 - Keep the music 8 to 10 dB under hero SFX hits and yield `2-4 kHz` under voiceover; see `audio-direction.md`.

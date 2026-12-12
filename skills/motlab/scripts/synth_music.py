@@ -42,7 +42,7 @@ SCALES = {
 
 # Diatonic 4-bar progressions in scale degrees (0-indexed) -> chord intervals (in semitones from root)
 PROGRESSIONS = {
-    'maj': [(0, [0, 4, 7, 11]), (4, [0, 4, 7, 11]), (5, [0, 3, 7, 10]), (3, [0, 4, 7, 9])],     # I - V - vi - IV
+    'maj': [(0, [0, 4, 7, 11]), (4, [0, 4, 7, 10]), (5, [0, 3, 7, 10]), (3, [0, 4, 7, 9])],     # I - V7 - vi - IV
     'min': [(0, [0, 3, 7, 10]), (5, [0, 4, 7, 11]), (2, [0, 4, 7, 11]), (6, [0, 4, 7, 10])],     # i - VI - III - VII
 }
 
@@ -177,6 +177,13 @@ def _add_wrapped(buf, mono, idx, loop, gain=1.0, pan=0.0):
         _add_at(buf, mono, idx, gain=gain, pan=pan)
 
 
+def _filter(x, kind, hz, loop):
+    """A filter that, on a loop, starts in the state it ends in, so the join stays smooth."""
+    if not loop:
+        return butter_filter(x, RATE, kind, hz, 2)
+    return butter_filter(np.vstack([x, x]), RATE, kind, hz, 2)[len(x):]
+
+
 def compose(preset='minimal-pulse', bpm=None, bars=8, meter=4, key='C:maj', intensity='balanced', loop=False, seed=42):
     """Compose 4-voice synchronized instrumental track + exact beats/bars/sections metadata."""
     cfg = PRESETS.get(preset, PRESETS['minimal-pulse'])
@@ -214,7 +221,6 @@ def compose(preset='minimal-pulse', bpm=None, bars=8, meter=4, key='C:maj', inte
 
     bars_list = []
     beats_list = []
-    bar_levels = []
 
     for b in range(bars):
         b_start_s = b * bar_s
@@ -232,7 +238,6 @@ def compose(preset='minimal-pulse', bpm=None, bars=8, meter=4, key='C:maj', inte
         is_intro = (not loop and b == 0 and bars >= 4 and intensity != 'drive')
         is_drop_bar = (bars >= 4 and b == bars // 2)
         energy = 0.72 if is_intro else (1.12 if is_drop_bar else 1.0)
-        bar_levels.append(-6.0 if is_intro else (0.0 if is_drop_bar else -2.5))
 
         b_idx = int(round(b_start_s * RATE))
         n_bar_seg = min(total_n - b_idx, bar_n + int(0.15 * RATE))
@@ -325,8 +330,8 @@ def compose(preset='minimal-pulse', bpm=None, bars=8, meter=4, key='C:maj', inte
         _add_at(chords, btn * btn_env * 0.45, btn_i)
 
     # Vertical frequency separation before master sum: clean sub <160 Hz off chords & lead!
-    chords = butter_filter(chords, RATE, 'highpass', 180.0, 2)
-    lead = butter_filter(lead, RATE, 'highpass', 240.0, 2)
+    chords = _filter(chords, 'highpass', 180.0, loop)
+    lead = _filter(lead, 'highpass', 240.0, loop)
     chords = room_reverb(chords, mix=min(0.32, cfg['room'] + 0.08), decay_s=0.60)
     lead = room_reverb(lead, mix=min(0.30, cfg['room'] * 0.9 + 0.04), decay_s=0.55)
 
@@ -341,18 +346,14 @@ def compose(preset='minimal-pulse', bpm=None, bars=8, meter=4, key='C:maj', inte
             full[:w_len] += tail_extra[:w_len]
     else:
         full = (drums[:mix_n] + bass[:mix_n] + chords[:mix_n] + lead[:mix_n])
-    full = butter_filter(full, RATE, 'lowpass', cfg['lp'], 2)
-    full = butter_filter(full, RATE, 'highpass', 26.0, 2)
+    full = _filter(full, 'lowpass', cfg['lp'], loop)
+    full = _filter(full, 'highpass', 26.0, loop)
 
     if not loop:
         fo = min(mix_n // 5, int(0.25 * RATE))
         full[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
         fi = min(mix_n // 10, int(0.015 * RATE))
         full[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
-    else:
-        cf = min(mix_n // 8, int(0.008 * RATE))
-        t_cf = np.linspace(0.0, 1.0, cf)[:, None]
-        full[:cf] = full[:cf] * t_cf + full[-cf:] * (1.0 - t_cf)
 
     master = normalize_lufs(full, sr=RATE, target_lufs=-16.0, ceiling_db=-1.5)
     if not loop:
@@ -362,19 +363,24 @@ def compose(preset='minimal-pulse', bpm=None, bars=8, meter=4, key='C:maj', inte
         master[:fi_e] *= np.linspace(0.0, 1.0, fi_e)[:, None]
         master[-fo_e:] *= np.linspace(1.0, 0.0, fo_e)[:, None]
 
+    # each bar's measured level, the loudest 0 dB (as beats.py writes it)
+    power = [np.mean(master[int(round(b * bar_s * RATE)):int(round((b + 1) * bar_s * RATE))] ** 2) for b in range(bars)]
+    bar_levels = [round(float(10 * np.log10(p + 1e-12) - 10 * np.log10(max(power) + 1e-12)), 1) for p in power]
+
     phrases = [
         {'phrase': i + 1, 'bar_start': b0 + 1, 'bar_end': min(bars, b0 + 4),
          'start': round(b0 * bar_s, 3), 'end': round(min(bars, b0 + 4) * bar_s, 3)}
         for i, b0 in enumerate(range(0, bars, 4))
     ]
     sections = []
+    mean_level = lambda a, b: round(float(np.mean(bar_levels[a:b])), 1)
     if bars >= 4 and not loop:
         sections.append({'label': 'intro', 'bar_start': 1, 'bar_end': 1, 'start': 0.0, 'end': round(bar_s, 3), 'level_db': bar_levels[0]})
         mid = bars // 2
-        sections.append({'label': 'groove', 'bar_start': 2, 'bar_end': mid, 'start': round(bar_s, 3), 'end': round(mid * bar_s, 3), 'level_db': -2.5})
-        sections.append({'label': 'drop', 'bar_start': mid + 1, 'bar_end': bars, 'start': round(mid * bar_s, 3), 'end': round(dur_s, 3), 'level_db': 0.0})
+        sections.append({'label': 'groove', 'bar_start': 2, 'bar_end': mid, 'start': round(bar_s, 3), 'end': round(mid * bar_s, 3), 'level_db': mean_level(1, mid)})
+        sections.append({'label': 'drop', 'bar_start': mid + 1, 'bar_end': bars, 'start': round(mid * bar_s, 3), 'end': round(dur_s, 3), 'level_db': mean_level(mid, bars)})
     else:
-        sections.append({'label': 'groove', 'bar_start': 1, 'bar_end': bars, 'start': 0.0, 'end': round(dur_s, 3), 'level_db': 0.0})
+        sections.append({'label': 'groove', 'bar_start': 1, 'bar_end': bars, 'start': 0.0, 'end': round(dur_s, 3), 'level_db': mean_level(0, bars)})
 
     beats_meta = {
         'tempo': round(tempo, 2),

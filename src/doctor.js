@@ -58,7 +58,7 @@ export function audioConnectorsCheck(env = process.env) {
   if (env.ELEVENLABS_API_KEY) active.push('ElevenLabs API key');
   if (env.MOTLAB_SFX_LIB || env.SFX_SKILL_LIBRARY) active.push('local SFX library');
   if (env.MOTLAB_ACES_URL || env.ACESTEP_API_URL) active.push('ACE-Step URL');
-  if (env.MOTLAB_MMAUDIO_URL || env.MMAUDIO_API_URL) active.push('MMAudio URL');
+  if (env.MOTLAB_MMAUDIO_URL || env.MMAUDIO_API_URL) active.push('MMAudio URL (non-commercial weights)');
   const name = 'optional audio hooks (ElevenLabs / local SFX lib / AI audio servers)';
   return active.length
     ? { name, ok: true, optional: true, detail: active.join(', '), fix: '' }

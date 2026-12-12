@@ -3,6 +3,10 @@
     python3 beats.py <track> <beats.json> [--start 0] [--from 0] [--duration D] [--bpm N] [--meter 4] [--downbeat K]
     python3 beats.py cut <track> <beats.json> <out.wav> --target <seconds> [--fade 0.08]
 
+cut drops whole bars from the middle so that the output is exactly --target seconds long and ends with the track's own
+ending: a few bars go at a bar line, the rest of the difference comes off the intro. It writes the bar grid of the
+result to <out>.beats.json, so use that file (and the cut with "from": 0) from then on.
+
 --start, --from, --duration   the track's entry in project.json: where it starts in the video, where in the file it
                               starts reading, and how much of it plays. Every time written is in video time, so a
                               scene compares it with SCENE_START + t and mix.py places cues on it as it is.
@@ -138,6 +142,38 @@ def refine(curve, frames):
     return out
 
 
+def bar_report(level, centres, energy, bar_frames, bar_times, total_dur, start):
+    """Each bar's loudness (dB, loudest bar 0), the bar with the biggest rise, and the phrases and sections."""
+    ends = np.append(bar_frames[1:], len(energy))
+    levels = np.array([10 * np.log10(energy[a:max(a + 1, b)].mean() + 1e-12) for a, b in zip(bar_frames, ends)])
+    levels -= levels.max()
+    rise_bar, clear = None, None
+    if len(levels) >= 3:
+        lift = [levels[b:b + 4].mean() - levels[max(0, b - 4):b].mean() for b in range(1, len(levels))]
+        rise_bar = int(np.argmax(lift)) + 1
+        clear = rise_bar if max(lift) >= 1.5 else None   # a flat track has no drop to label
+    phrases, sections = analyze_structure(level, centres, bar_frames, bar_times, levels, total_dur, start, clear)
+    return levels, rise_bar, phrases, sections
+
+
+def extend_to_start(times, frames, energy):
+    """The tracker misses a beat on the very first sample (nothing rises before it): add beats back towards 0 s while
+    there is sound where they would be."""
+    if len(times) < 2:
+        return times, frames
+    period = float(np.median(np.diff(times)))
+    loud = float(np.median(energy[np.clip(frames, 0, len(energy) - 1)]))
+    times, frames = list(times), list(frames)
+    while times[0] - period > -0.03:
+        t = max(0.0, times[0] - period)
+        k = int(round(max(0.0, t - LATENCY) * FPS))
+        if energy[k:k + 3].max() < 0.01 * loud:   # 20 dB under a beat: nothing there
+            break
+        times.insert(0, t)
+        frames.insert(0, k)
+    return np.array(times), np.array(frames)
+
+
 def analyze_structure(level, centres, bar_frames, bar_times, levels, total_dur, start_offset, rise_bar):
     """Group bars into 4-bar phrases and detect musical sections (intro/groove/build/drop/breakdown/outro)."""
     nb = len(bar_frames)
@@ -173,14 +209,13 @@ def analyze_structure(level, centres, bar_frames, bar_times, levels, total_dur, 
         feat[i, 1] = float(np.mean(seg[:, mid_m]))
         feat[i, 2] = float(np.mean(seg[:, hi_m]))
         feat[i, 3] = float(levels[i])
-    norm = (feat - feat.mean(axis=0)) / (feat.std(axis=0) + 1e-6)
-    # Cosine similarity matrix (nb x nb)
-    row_n = np.linalg.norm(norm, axis=1, keepdims=True) + 1e-9
-    un = norm / row_n
-    ssm = un @ un.T
+    # Similarity from the distance in dB, with a 3 dB floor on the spread: on a loop that never changes the bars are
+    # then alike, instead of tiny noise being scaled up into sections (as a z-score would).
+    z = (feat - feat.mean(axis=0)) / np.maximum(feat.std(axis=0), 3.0)
+    ssm = np.exp(-0.5 * ((z[:, None, :] - z[None, :, :]) ** 2).sum(axis=-1))
 
     L = 2 if nb < 16 else 4
-    grid = np.arange(-L, L)
+    grid = np.arange(-L, L, dtype=np.float64) + 0.5   # symmetric, so the kernel sums to zero
     # Gaussian-tapered checkerboard kernel along boundary lag (i)
     k1d = np.where(grid < 0, -1.0, 1.0) * np.exp(-0.5 * (grid / max(1.0, L * 0.5)) ** 2)
     kern = np.outer(k1d, k1d)
@@ -235,97 +270,132 @@ def analyze_structure(level, centres, bar_frames, bar_times, levels, total_dur, 
 
 
 def cut_to_duration(track, beats_json, out_path, target_sec, crossfade_s=0.08):
-    """Trim a music track to `target_sec` by dropping middle bars cleanly along bar boundaries."""
+    """Make the track exactly `target_sec` long and keep its ending: drop whole bars from the middle, then take the
+    rest off the intro (back-timing, as a music editor does), and write the bar grid of the result next to it."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from audio_dsp import RATE as SR_OUT, read_audio, write_wav
 
-    info = json.load(open(beats_json, encoding='utf-8'))
-    arr = read_audio(track, sr=SR_OUT, stereo=True)
-    total_s = len(arr) / float(SR_OUT)
-    start_off = float(info.get('start', 0.0))
-    skip_s = float(info.get('from', 0.0))
-    # Convert bar times from video clock back to local file clock
-    bars = [b - start_off + skip_s for b in info.get('bars', [])]
-    bars = [b for b in bars if 0.05 < b < total_s - 0.1]
-    if target_sec >= total_s - 0.05:
-        n = min(len(arr), int(round(target_sec * SR_OUT)))
-        write_wav(out_path, arr[:n], sr=SR_OUT, bits=24)
-        print(f'kept track without middle cut ({total_s:.2f} s <= {target_sec:.2f} s) -> {out_path}')
-        return
-    if len(bars) < 4:
-        # Fallback: smooth end fade when track lacks bar grid
-        n = int(round(target_sec * SR_OUT))
-        out = arr[:n].copy()
-        fo = min(n // 4, int(0.4 * SR_OUT))
-        out[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
-        write_wav(out_path, out, sr=SR_OUT, bits=24)
-        print(f'trimmed to {target_sec:.2f} s (too few bars for bar-cut) -> {out_path}')
-        return
+    with open(beats_json, encoding='utf-8') as f:
+        info = json.load(f)
+    start, skip = float(info.get('start', 0.0)), float(info.get('from', 0.0))
+    seg = read_audio(track, sr=SR_OUT, stereo=True)[int(round(skip * SR_OUT)):]   # what the project plays
+    total = len(seg) / float(SR_OUT)
+    bars = [b - start for b in info.get('bars', [])]
+    bars = [b for b in bars if 0.05 < b < total - 0.1]
+    bar_len = float(np.median(np.diff(bars))) if len(bars) > 1 else 0.0
 
-    # Search middle bar pairs (a, b) removing bars [a..b] so intro bar 1 & natural ending survive
-    best = None
-    for a in range(1, len(bars) - 2):
-        for b in range(a + 1, len(bars)):
-            new_dur = bars[a] + (total_s - bars[b])
-            err = abs(new_dur - target_sec)
-            if err > 2.2:
+    # Which bars [a, b) to drop. a == b drops none and only trims the intro. b is at most the last bar, so the ending
+    # stays. What is over the target then comes off the front; a little short is silence at the front.
+    best, lengths = None, []
+    if len(bars) >= 4 and target_sec < total - 0.05:
+        options = [(0, 0)] + [(a, b) for a in range(1, len(bars) - 1) for b in range(a + 1, len(bars))]
+        for a, b in options:
+            gone = bars[b] - bars[a] if b > a else 0.0
+            over = total - gone - target_sec
+            lengths.append(total - gone)
+            if over < -0.5 or over > bar_len + 0.1:
                 continue
-            dropped = b - a
-            phrase_bonus = -0.35 if dropped % 4 == 0 else (-0.15 if dropped % 2 == 0 else 0.0)
-            # Energy continuity across the splice (last 100 ms before bar_a vs first 100 ms of bar_b)
-            ia, ib = int(round(bars[a] * SR_OUT)), int(round(bars[b] * SR_OUT))
-            w = int(0.10 * SR_OUT)
-            ea = float(np.sqrt(np.mean(arr[max(0, ia - w):ia] ** 2) + 1e-12))
-            eb = float(np.sqrt(np.mean(arr[ib:min(len(arr), ib + w)] ** 2) + 1e-12))
-            ediff = abs(np.log10(ea / eb))
-            score = err * 2.0 + ediff + phrase_bonus
+            score = (over if over >= 0 else -3.0 * over) / bar_len
+            if b > a:
+                ia, ib = int(round(bars[a] * SR_OUT)), int(round(bars[b] * SR_OUT))
+                w = int(0.10 * SR_OUT)
+                before = float(np.sqrt(np.mean(seg[max(0, ia - w):ia] ** 2) + 1e-12))
+                after = float(np.sqrt(np.mean(seg[max(0, ib - w):ib] ** 2) + 1e-12))
+                score += 0.5 + abs(np.log10(before / after)) - (0.35 if (b - a) % 4 == 0 else 0.15 if (b - a) % 2 == 0 else 0.0)
             if best is None or score < best[0]:
-                best = (score, a, b, new_dur)
+                best = (score, a, b)
+        if best is None:
+            near = sorted(set(round(v, 2) for v in lengths), key=lambda v: abs(v - target_sec))[:3]
+            fail(f'cannot make {target_sec:.2f} s from whole bars; the nearest lengths are '
+                 f'{", ".join(f"{v:.2f}" for v in sorted(near))} s. Pick one as --target.')
 
-    if best is None:
-        n = int(round(target_sec * SR_OUT))
-        out = arr[:n].copy()
-        fo = min(n // 4, int(0.4 * SR_OUT))
-        out[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
-        write_wav(out_path, out, sr=SR_OUT, bits=24)
-        print(f'trimmed to {target_sec:.2f} s -> {out_path}')
-        return
+    want = int(round(target_sec * SR_OUT))
+    t_a = t_b = 0.0   # the part taken out of the middle, in seconds of seg
+    out = seg
+    if best is not None and best[2] > best[1]:
+        _, a, b = best
+        t_a, t_b = bars[a], bars[b]
+        ia, ib = int(round(t_a * SR_OUT)), int(round(t_b * SR_OUT))
+        cf = max(0, min(int(round(crossfade_s * SR_OUT)), ia, ib - ia))
+        if cf:
+            # crossfade over the end of the bar before the splice, so bar b's downbeat lands exactly on bar a's
+            head, tail = seg[ia - cf:ia], seg[ib - cf:ib]
+            r = float(np.clip(np.sum(head * tail) / (np.sqrt(np.sum(head ** 2) * np.sum(tail ** 2)) + 1e-12), 0.0, 1.0))
+            th = np.linspace(0.0, np.pi * 0.5, cf)[:, None]
+            wo, wi = np.cos(th), np.sin(th)
+            seam = (head * wo + tail * wi) / np.sqrt(1.0 + 2.0 * r * wo * wi)   # level stays even on a repeating loop
+            out = np.vstack([seg[:ia - cf], seam, seg[ib:]])
+        else:
+            out = np.vstack([seg[:ia], seg[ib:]])
 
-    _, a, b, _ = best
-    ia, ib = int(round(bars[a] * SR_OUT)), int(round(bars[b] * SR_OUT))
-    cf = min(int(round(crossfade_s * SR_OUT)), ia // 2, (len(arr) - ib) // 2)
-    cf = max(32, cf)
-    t = np.linspace(0.0, np.pi * 0.5, cf)
-    fade_out = np.cos(t)[:, None]
-    fade_in = np.sin(t)[:, None]
-    seam = arr[ia - cf:ia] * fade_out + arr[ib:ib + cf] * fade_in
-    joined = np.vstack([arr[:ia - cf], seam, arr[ib + cf:]])
-
-    # Fine-trim slightly off initial silence or pad tail by <= 0.1 s to hit exact target duration
-    want_n = int(round(target_sec * SR_OUT))
-    if len(joined) > want_n:
-        trim_front = min(len(joined) - want_n, int(0.08 * SR_OUT))
-        out = joined[trim_front:trim_front + want_n].copy()
-    elif len(joined) < want_n:
-        out = np.vstack([joined, np.zeros((want_n - len(joined), 2))])
-    else:
-        out = joined.copy()
-    fi_start = min(len(out) // 10, int(0.010 * SR_OUT))
-    out[:fi_start] *= np.linspace(0.0, 1.0, fi_start)[:, None]
-    fo_end = min(len(out) // 6, int(0.025 * SR_OUT))
-    out[-fo_end:] *= np.linspace(1.0, 0.0, fo_end)[:, None]
+    shift = 0.0   # seconds taken off the front (negative: silence added there)
+    if target_sec < total - 0.05:
+        if best is None:   # no bar grid to cut on: fade out at the target
+            out = seg[:want].copy()
+            fo = min(len(out) // 4, int(0.4 * SR_OUT))
+            out[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
+        else:
+            extra = len(out) - want
+            shift = extra / float(SR_OUT)
+            if extra > 0:
+                out = out[extra:].copy()
+                fi = max(int(0.005 * SR_OUT), min(extra, int(0.25 * SR_OUT)))
+                out[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
+            elif extra < 0:
+                out = np.vstack([np.zeros((-extra, 2)), out])
     write_wav(out_path, out, sr=SR_OUT, bits=24)
-    print(f'cut bars {a+1}..{b} ({b - a} bars dropped cleanly at {bars[a]:.2f}s->{bars[b]:.2f}s), duration {len(out)/SR_OUT:.3f}s -> {out_path}')
+    length = len(out) / float(SR_OUT)
+
+    # The bar grid of the result: beats outside the dropped part, moved by the splice and the front trim.
+    end_cap = want / float(SR_OUT) if best is None else length
+    def moved(times):
+        kept = [t if t < t_a - 1e-3 else t - (t_b - t_a) for t in times
+                if t_b == t_a or t < t_a - 1e-3 or t >= t_b - 1e-3]
+        return [t - shift for t in kept if -0.02 <= t - shift < end_cap]
+
+    new_beats = moved([b - start for b in info.get('beats', [])])
+    new_bars = moved([b - start for b in info.get('bars', [])])
+    video = lambda t: round(max(0.0, float(t)) + start, 3)
+    meta = {'tempo': info.get('tempo'), 'meter': info.get('meter', 4),
+            'downbeat': 1 + int(np.argmin([abs(t - new_bars[0]) for t in new_beats])) if new_bars and new_beats else 1,
+            'beats': [video(t) for t in new_beats], 'bars': [video(t) for t in new_bars]}
+    if new_bars:
+        y = decode(out_path, 0, None)
+        level, centres, energy = spectrum(y)
+        frames = np.clip(np.round((np.array(new_bars) - LATENCY) * FPS).astype(int), 0, len(energy) - 1)
+        levels, rise_bar, phrases, sections = bar_report(level, centres, energy, frames, np.array(new_bars),
+                                                         len(y) / float(RATE), start)
+        meta.update({'rise': video(new_bars[rise_bar]) if rise_bar is not None else None,
+                     'levels': [round(float(v), 1) for v in levels], 'phrases': phrases, 'sections': sections})
+    meta.update({'start': start, 'from': 0, 'file': out_path})
+    sidecar = os.path.splitext(out_path)[0] + '.beats.json'
+    with open(sidecar, 'w', encoding='utf8') as f:
+        json.dump(meta, f, indent=1)
+
+    if best is None and target_sec >= total - 0.05:
+        print(f'nothing to cut: the track is {total:.2f} s, the target {target_sec:.2f} s -> {out_path}')
+    elif best is None:
+        print(f'no bar grid to cut on: faded out at {target_sec:.2f} s, so the ending is lost -> {out_path}')
+    else:
+        done = []
+        if t_b > t_a:
+            done.append(f'dropped bars {best[1] + 1}..{best[2]} ({best[2] - best[1]} bars) at {t_a:.2f} s')
+        if shift > 0.001:
+            done.append(f'took {shift:.2f} s off the intro')
+        elif shift < -0.001:
+            done.append(f'added {-shift:.2f} s of silence at the start')
+        print(f'{"; ".join(done) or "kept as it is"}; duration {length:.3f}s, ending kept -> {out_path}')
+    print(f'beats of the result -> {sidecar} (in project.json: this file with "from": 0 and no "duration")')
 
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == 'cut':
-        ap = argparse.ArgumentParser(prog='beats.py cut', description='Edit track length cleanly by dropping middle bars at bar lines.')
+        ap = argparse.ArgumentParser(prog='beats.py cut', description='Make a track an exact length: drop middle bars, trim the intro, keep the ending.')
         ap.add_argument('track')
         ap.add_argument('beats')
         ap.add_argument('out')
         ap.add_argument('--target', type=float, required=True, help='Desired output duration in seconds')
-        ap.add_argument('--fade', type=float, default=0.08, help='Equal-power bar crossfade seconds (default 0.08)')
+        ap.add_argument('--fade', type=float, default=0.08, help='Crossfade at the splice, seconds (default 0.08)')
         opt = ap.parse_args(sys.argv[2:])
         cut_to_duration(opt.track, opt.beats, opt.out, opt.target, crossfade_s=opt.fade)
         return
@@ -354,6 +424,7 @@ def main():
     if len(frames) < opt.meter:
         fail(f'found {len(frames)} beats, fewer than one bar')
     times = refine(curve, frames) / FPS + LATENCY
+    times, frames = extend_to_start(times, frames, energy)
     tempo = 60 / np.median(np.diff(times)) if len(times) > 1 else bpm
 
     low = onsets(level[:, centres < 200])
@@ -363,20 +434,12 @@ def main():
         down = opt.downbeat
         guessed = False
     else:
-        phase = [low[frames[p::opt.meter]].mean() for p in range(opt.meter)]
+        phase = [low[f[f >= 2]].mean() if (f >= 2).any() else -np.inf
+                 for f in (frames[p::opt.meter] for p in range(opt.meter))]   # frame 0 has nothing to rise from
         down = int(np.argmax(phase)) + 1
         guessed = True
     bar_frames, bar_times = frames[down - 1::opt.meter], times[down - 1::opt.meter]
-
-    ends = np.append(bar_frames[1:], len(energy))
-    levels = np.array([10 * np.log10(energy[a:b].mean() + 1e-12) for a, b in zip(bar_frames, ends)])
-    levels -= levels.max()
-    rise_bar = None
-    if len(levels) >= 3:
-        lift = [levels[b:b + 4].mean() - levels[max(0, b - 4):b].mean() for b in range(1, len(levels))]
-        rise_bar = int(np.argmax(lift)) + 1
-
-    phrases, sections = analyze_structure(level, centres, bar_frames, bar_times, levels, total_dur, opt.start, rise_bar)
+    levels, rise_bar, phrases, sections = bar_report(level, centres, energy, bar_frames, bar_times, total_dur, opt.start)
     video = lambda t: round(float(t) + opt.start, 3)
     out = {
         'tempo': round(float(tempo), 2), 'meter': opt.meter, 'downbeat': down,

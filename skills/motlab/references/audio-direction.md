@@ -12,10 +12,11 @@ motion.
 The fastest signal of amateur AI audio is **"every move gets a sound"**: a loud whoosh on every slide, a pop on every word,
 nothing left silent.
 
-- **Let the music carry routine cuts.** Across 35 music-led motion films measured in `earshot`'s study, **21 had no
-  standalone SFX louder than the music**, and the rest used only **1 to 4 prominent effects per video (0.2 to 1.3 per
-  10 seconds)**. Eight of nine hard cuts fell near a musical onset, most on the eighth-note grid. When music is present
-  with clear drums or pulse, cut the picture to its bars/beats (`beats.py`) and leave routine cuts alone.
+- **Let the music carry routine cuts.** `earshot`'s study looked at 39 professional motion videos, 34 of the 35 with
+  sound led by music. In 21 no effect could be told apart from the music; the 13 music-led videos where effects stood
+  out had **1 to 4 each (0.19 to 1.29 per 10 s)**. Effects mixed at or under the music cannot be separated, so these
+  counts are floors. Of nine hard cuts sampled, eight fell near a musical onset, mostly on the eighth-note grid. With
+  clear drums or a pulse, cut the picture to its bars and beats (`beats.py`) and leave routine cuts alone.
 - **Walter Murch's Law of Two-and-a-Half.** A viewer cleanly parses at most **two to three distinct layers** of similar
   character at once (such as *voice + music + one accent*). Stacking *voiceover + busy synth track + swoosh + typing +
   chime* collapses into fatiguing noise.
@@ -51,11 +52,13 @@ principles: **pro effects are short, dry, band-limited, near-mono and materially
 
 - **Avoid stock clichés.** Leave out movie explosions, brass *braams*, camera shutters on vector motion, random marimba
   notes as UI clicks, dramatic reverse-sucks on minor slides, and harsh white-noise whooshes centered at `1-4 kHz`.
-- **Use warm, low-bodied motion whooshes (`whoosh_big`).** For camera/panel sweeps, **> 80% of pro whoosh energy lives
-  below 150–250 Hz** (filtered pink noise + soft downward pitch pass), with upper air kept `-20` to `-30 dB` down. Save
-  bright thin `swish` sweeps (`2-8 kHz`, `0.12-0.18 s`) for fast, lightweight elements crossing the screen.
-- **Dry and near-mono for punch (`tail <= 0.12`).** Keep clicks, UI pops, transitions and logo hits dry and mostly centered
-  (`side 12-30 dB` below mid). Reserve wide stereo decorrelation (`width`, `reverb`) for shimmers, pads and ambient beds,
+- **Use warm, low motion whooshes (`whoosh_big`) for camera and panel sweeps.** In the study they sat low, with soft
+  air above: one set of 5 (mostly from one film) had over 80% of its energy under 150 Hz, another set of 4 half under
+  200 Hz. Treat that as a direction, not a target: a whoosh with nothing above 400 Hz vanishes on a phone. Save bright
+  thin `swish` sweeps (`2-8 kHz`, `0.12-0.18 s`) for fast, light elements crossing the screen.
+- **Dry and near-mono for punch.** In the study every short effect is dry (0 to 0.12 of its energy comes later than
+  150 ms after its peak) and near-mono (`12-34 dB` less side than mid). Keep clicks, UI pops, transitions and logo hits
+  dry and mostly centred. Reserve wide stereo decorrelation (`width`, `reverb`) for shimmers, pads and ambient beds,
   checking mono fold-down loss (`<= 3 dB`) because phone speakers sum stereo to mono.
 - **Shape materials physically (`t_d` & brightness).**
   - Material ring time (`t_d / f`): rubber & wood die quickly (`t_d ~ 3`), stone/hollow wood resonate mid-low, glass
@@ -75,12 +78,14 @@ principles: **pro effects are short, dry, band-limited, near-mono and materially
 
 ## 4. Loudness hierarchy & frequency space
 
-Never balance sound effects by hitting `-4` or `-9 dBFS` full-scale peaks across everything. Set levels by **BS.1770
-perceived loudness** and relative stems:
+Never balance sound effects by hitting `-4` or `-9 dBFS` full-scale peaks across everything. With music, set them
+against the music at that moment: `mix.py --music` puts each cue's loudest 50 ms a few dB over the music in the second
+before it (`+3` for ticks to `+9` for swishes, medians measured for music-led launch films). The levels below are for
+planning and for films without music:
 
 | Layer / Role | Target level in full mix | Role relative to mix / bed | Frequency & processing rules |
 |---|---|---|---|
-| **Master output (Web/Social)** | **`-14 LUFS`** integrated (`-16..-9 LUFS` window), **`<= -1.0 dBTP`** true peak, LRA `3-8 LU`. | Master limit last; leaves `1 dB` safety margin for AAC/MP3 encoder overshoot. | High-pass master sub rumble at `22-25 Hz`; 4x true-peak limiter (`mix.py --lufs -14 --tp -1`). |
+| **Master output (Web/Social)** | **`-14 LUFS`** integrated (`-16..-9 LUFS` window), **`<= -1.0 dBTP`** true peak, LRA `3-8 LU`. | Master limit last; leaves `1 dB` safety margin for AAC/MP3 encoder overshoot. | 4x true-peak limiter on the full mix (`mix.py --full-mix --lufs -14 --tp -1`). |
 | **Voiceover / Dialogue** | **`-16 LUFS`** while active (peaks `-12..-6 dBFS`). | **0 dB Reference Anchor.** Everything else yields to speech clarity. | Keep `1-4 kHz` consonants clear; light de-ess if bright UI cues share the scene. |
 | **Hero Impact / Stop-Down Hit** | Peak at `-6..-10 dBFS` *(rare: 1–3 per video)*. | `+6` to `+12 dB` briefly over music (`t20 ~ 60 ms`), or at body level in a stop-down. | 4-layer stack (`crack + modal/punch body + clean sub + short room`); add 2nd/3rd sub harmonics (`-14 dB`) so laptops/phones hear the weight (`>= 400 Hz`). |
 | **Motion Whoosh / Riser** | `-18` to `-14 dBFS` peak (warm low focus). | `+3` to `+8 dB` gently over music bed; swells down smoothly before any landing hit (`~80 ms` clear). | Carve `1-4 kHz` if speech is active; roll off sub mud `< 150 Hz` on risers. |
@@ -88,9 +93,9 @@ perceived loudness** and relative stems:
 | **Music Bed** | `-17..-20 LUFS` standalone; **`-22..-28 LUFS` under voice**. | Carries the edit groove; duck `-6..-9 dB` + gently dip `2-4 kHz` (`-3 dB`) during active VO. | Single continuous track (or bar-edited seamlessly); end at body level or with a clean `0.3-2.5 s` button/chord ring-out. |
 | **Ambience / Room Tone** | **`-28` to `-38 LUFS`**. | Felt only when absent; `8-16 dB` under dialogue/foreground. | High-pass `< 100-120 Hz` to keep sub-bass strictly clear for kick/impacts. |
 
-When mixing an **effects-only stem WAV** via `mix.py` to stack later against music in `project.json`, aim the exported SFX
-track around **`-20 LUFS` integrated with true peak `<= -2.0 dBTP`** (`--lufs -20 --tp -2`) so it does not shout over
-music at `volume: 0.6`.
+Do not normalize a sparse effects stem to a loudness target: a few clicks would be pushed 20 dB up to reach it.
+Build the full mix (`mix.py --music ... --full-mix --lufs -14`) or, to keep the music as its own entry, set the effects
+against it with `--music` and leave their loudness alone.
 
 ---
 
@@ -99,9 +104,9 @@ music at `volume: 0.6`.
 1. **Detect structure before cutting (`beats.py`).** `beats.py` writes `beats`, `bars`, `rise`, plus phrase groupings
    (`phrases`: 4/8-bar spans) and `sections` (`intro`, `groove`, `build`, `drop`, `breakdown`, `outro`). Plan scene cuts on
    `bars` / `phrases` and place the payoff change on `drop` or `rise`.
-2. **Edit track length by whole bars, never random fades (`beats.py cut`).** Remove integer multiples of 4/8 bars from
-   a mid-song transition with an equal-power crossfade on bar lines so the track hits exact video duration while keeping
-   its natural **ending**.
+2. **Edit track length by bars, never random fades (`beats.py cut`).** It drops whole bars at a bar line in the middle
+   and takes any rest off the intro, so the track is exactly as long as the video and ends on its own **ending**. It
+   writes the new beats and bars next to the cut file: use those.
 3. **Sync Formula (`wyzowl/sfx-kit` & `ITU-R BT.1359`):**
    $$\text{start} = t_{\text{moment}} - \text{sync.at}$$
    - **`instant`** (`hit`, `pop`, `click`, `tap`): `sync.at` sits on its attack/peak; place on the visual impact frame (or
@@ -133,8 +138,8 @@ Run **`python scripts/audio_check.py`** before opening the viewer (`motlab edit`
 
 1. Run `python3 scripts/audio_check.py <video>/audio/sfx.wav --events events.json --context music-led --readout --audition <video>/out/audition.html`
    and check the **final combined audio** (`<video>/out/<name>.mp4` or mixed bounce with `--film`).
-2. Fix every critical flag (`CLIP`, `DC`, `CLICK`, `CUT_TAIL`, `COLD_OPEN > 0.5s`, `TRUE_PEAK > -1.0 dBTP`, `MONO_LOSS > 3 dB`,
-   `VOICE_MASKING`, or `OVER_SPOTTING` density warnings). Read the **10-band octave table** (`31 Hz–16 kHz`) to confirm
+2. Fix every critical or major flag (`CLIP`, `DC`, `CUT_HEAD`/`CUT_TAIL`, `COLD_OPEN`, `TRUE_PEAK`, `NO_HEADROOM`,
+   `MONO_LOSS`, `SEAM`, `VOICE_MASKING`) and look at the minor ones (`CLICK`, `OVER_SPOTTED`). Read the **10-band octave table** (`31 Hz–16 kHz`) to confirm
    low-bodied whooshes don't mud 250 Hz, UI typing has nothing below 1.5 kHz, and 50/60 Hz mains hum isn't creeping in.
 3. If the user has **earshot** (`motlab doctor` shows `earshot: ok`), run `audio_bridge.py earshot-critique` (or `earshot critique`)
    to add model-based `p_real` realness and music-presence scoring. Always hand the user the HTML audition sheet or the

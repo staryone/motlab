@@ -168,7 +168,7 @@ motlab audio-check promo/out/promo.mp4 --film --target-lufs -14
 motlab audio-check promo/audio/air.wav --loop
 ```
 
-`audio-check` wraps `skills/motlab/scripts/audio_check.py` (Python + `numpy` + `scipy`) to measure ITU-R BS.1770-4 integrated LUFS, 200 ms `brief_lufs`, EBU Tech 3342 loudness range (LRA), 4x FFT true peak (`dBTP`), small-speaker energy share (`>= 400 Hz`), mono fold-down loss, Haas echo offset, signal integrity flags (`CLIP`, `DC`, `CUT_HEAD`, `CUT_TAIL`, `CLICK`), seamless loop continuity (`SEAM`, `SEAM_SPECTRAL`), film/mix restraint checks (over-spotting density, cold opens, dead ends, 1–4 kHz voice masking), a 10-band octave time-slice readout table (`--readout`), and a standalone loudness-matched HTML audition sheet (`--audition`).
+`audio-check` wraps `skills/motlab/scripts/audio_check.py` (Python + `numpy` + `scipy`) to measure ITU-R BS.1770-4 integrated LUFS, 200 ms `brief_lufs`, EBU Tech 3342 loudness range (LRA), 4x FFT true peak (`dBTP`), small-speaker energy share (`>= 400 Hz`), mono fold-down loss, Haas echo offset, signal integrity flags (`CLIP`, `DC`, `CUT_HEAD`, `CUT_TAIL`, `CLICK`), seamless loop continuity (`SEAM`, `SEAM_SPECTRAL`), film/mix restraint checks (over-spotting density, cold opens, dead ends, 1–4 kHz voice masking), a 10-band octave time-slice readout table (`--readout`), and a standalone loudness-matched HTML audition sheet with the audio inside it (`--audition`).
 
 ## Styles
 

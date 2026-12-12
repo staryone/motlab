@@ -2,22 +2,30 @@
 
     python3 mix.py cues.json <out.wav> --lib <folder> [--lib <folder> ...] [--events events.json] [--len 20.2]
                    [--gain 0] [--quant 12] [--voice voice.wav [--duck 9] [--voice-carve]] [--beats beats.json]
+                   [--music music.mp3 [--music-volume 1] [--full-mix]]
                    [--context balanced|music-led|voice-led|sfx-only|legacy] [--vary] [--room 0]
-                   [--lufs -20] [--tp -1.0] [--check]
+                   [--lufs -14] [--tp -1.0]
 
 --events      page's window.EVENTS JSON ([{name, t, dur?, ease?, pan?, dist?, intensity?}]).
 --len         length of the mix in seconds (default: the event called "end", else 20).
 --quant N     round event times up to the next 1/N s, for posterised animation that shows N poses a second.
 --voice       voiceover file from 0 s. Cues lower by --duck dB (plus optional --voice-carve 2.4 kHz dip).
 --beats       beats.json from beats.py, so cues can address "bar" and "beat".
+--music       the music track. Each cue with a role is then set a number of dB over what the music is doing just
+              before it (its "db" still wins; "over" changes the number). --beats gives where the track starts and
+              where it is read from, as in project.json; without it, both are 0. --music-volume is its "volume" there.
+--full-mix    write the whole soundtrack: effects, the music (lowered under --voice) and the voice. List only this
+              file in project.json, so the viewer and the export play the same sound.
 --context     restraint & role-level preset (default: balanced; music-led keeps SFX unobtrusive).
 --vary        apply subtle deterministic anti-machine-gun pitch/gain micro-variation on repeated files.
 --room X      send Mix amount (e.g. 0.12) into a light dark shared space (sub kept dry; default 0 dry).
---lufs L      normalize final output to integrated LUFS target (e.g. -20 for SFX stem, -14 full web mix).
+--lufs L      normalize the output to an integrated loudness, for a full mix (-14 for web video). On a sparse effects
+              stem it is skipped, as it would push the clicks far over their level.
 --tp C        Hamalainen 4x FFT true-peak ceiling in dBTP (default -1.0).
 
 cues.json accepts:
-  One-shot: {"event"|"at"|"bar", "file"|"files":[...], "role", "db", "align", "pitch", "lp", "hp", "pan", "dist", "vary"}
+  One-shot: {"event"|"at"|"bar", "file"|"files":[...], "role", "db", "over", "align", "pitch", "lp", "hp", "pan",
+             "dist", "vary"}
   Bed:      {"type":"bed", "file", "event"|"at"|"bar", "to_event"|"to"|"to_bar", "db", "from", "fade_in", "fade_out", "lp", "hp", "env"}
 """
 import argparse
@@ -35,8 +43,8 @@ if _HERE not in sys.path:
 
 from audio_dsp import (
     RATE,
-    biquad_peaking,
-    db_to_amp,
+    amp_to_db,
+    k_weight,
     limit_true_peak,
     measure_loudness,
     normalize_lufs,
@@ -83,6 +91,15 @@ ROLES_BY_CONTEXT = {
     },
 }
 ROLES = ROLES_BY_CONTEXT['legacy']  # backward-compatible alias
+
+# With --music: how far over the music each role sits. The loudest 50 ms of the cue against the median 50 ms level of
+# the music in the second before it, both K-weighted. Medians measured for music-led launch films, from earshot's
+# launch kit (MIT, github.com/Leonxlnx/earshot, forge/kits/launch.json); sting and hover are set by analogy.
+OVER_MUSIC = {
+    'hit': 7.5, 'sting': 7.5, 'sub': 7.0, 'riser': 8.0, 'whoosh': 8.5, 'swish': 9.0, 'notify': 8.5, 'pop': 8.5,
+    'tap': 6.5, 'ui': 6.5, 'click': 6.5, 'key': 6.5, 'tick': 3.0, 'hover': 1.0,
+}
+BED_FLOOR = -60.0   # LUFS: quieter music than this is silence, and the cue keeps its role level
 
 # Sub-bass cleanup floor for light/high-frequency SFX roles when cue omits explicit "hp"
 DEFAULT_ROLE_HP = {
@@ -186,6 +203,47 @@ def ducking(voice, length, depth, attack=0.03, release=0.25):
         now = want + (now - want) * k
         gain[n] = now
     return np.interp(np.arange(length), np.arange(blocks) * hop, gain, right=1.0), speaking
+
+
+def window_lufs(x, hop=0.01, win=0.05):
+    """K-weighted level (LUFS) of every 50 ms window of a stereo signal, one window each 10 ms."""
+    p = (k_weight(x, RATE) ** 2).sum(axis=1)
+    w, h = int(win * RATE), int(hop * RATE)
+    if len(p) < w:
+        p = np.pad(p, (0, w - len(p)))
+    c = np.concatenate([[0.0], np.cumsum(p)])
+    starts = np.arange(0, len(p) - w + 1, h)
+    return -0.691 + 10 * np.log10(np.maximum(c[starts + w] - c[starts], 0.0) / w + 1e-12)
+
+
+def place_music(path, total, volume, start, skip):
+    """The music as project.json plays it: read from `skip`, starting at `start`, at `volume`."""
+    music = decode(path)[int(round(skip * RATE)):]
+    at = int(round(start * RATE))
+    if at < 0:
+        music, at = music[-at:], 0
+    out = np.zeros((total, 2))
+    n = max(0, min(len(music), total - at))
+    out[at:at + n] = music[:n] * volume
+    return out
+
+
+def bed_level(levels, t, hop=0.01):
+    """The music's level around a cue: the median window in the second before it, or None where it is silent."""
+    end = max(t, 0.5)
+    a, b = int(max(0.0, end - 1.0) / hop), max(1, int((end - 0.05) / hop) + 1)
+    part = levels[a:b]
+    if not len(part):
+        return None
+    level = float(np.median(part))
+    return level if level > BED_FLOOR else None
+
+
+def sounding_share(x):
+    """The share of 400 ms blocks with any sound in them: low for a sparse effects stem."""
+    w = int(0.4 * RATE)
+    blocks = [np.abs(x[i:i + w]).max() for i in range(0, max(1, len(x) - w + 1), w)]
+    return float(np.mean(np.array(blocks) > db(-60)))
 
 
 class Timeline:
@@ -297,21 +355,33 @@ def main():
     ap.add_argument('--duck', type=float, default=9.0)
     ap.add_argument('--voice-carve', action='store_true', help='Also apply gentle 2.4 kHz presence dip under speech')
     ap.add_argument('--beats')
+    ap.add_argument('--music', help='Music track: set each cue over it, not at a fixed level')
+    ap.add_argument('--music-volume', type=float, default=1.0, help='The music\'s "volume" in project.json (default 1)')
+    ap.add_argument('--full-mix', action='store_true', help='Include the music (ducked) and the voice in the output')
     ap.add_argument('--context', default='balanced', choices=list(ROLES_BY_CONTEXT.keys()), help='Level & restraint profile')
     ap.add_argument('--vary', action='store_true', help='Auto micro-vary repeated identical SFX takes')
     ap.add_argument('--room', type=float, default=0.0, help='Shared dark room send mix (0..0.3, sub kept dry)')
-    ap.add_argument('--lufs', type=float, default=None, help='Master output to integrated LUFS target (e.g. -20 or -14)')
+    ap.add_argument('--lufs', type=float, default=None, help='Normalize to this integrated loudness (full mix: -14)')
     ap.add_argument('--tp', type=float, default=CEILING, help='4x True Peak ceiling in dBTP (default -1.0)')
     opt = ap.parse_args()
+    if opt.full_mix and not (opt.music or opt.voice):
+        ap.error('--full-mix needs --music or --voice')
 
     role_table = ROLES_BY_CONTEXT[opt.context]
     files, meta_by_file = library(opt.lib)
     raw_events = json.load(open(opt.events, encoding='utf8')) if opt.events else []
     events = {e['name']: e for e in raw_events}
-    when = Timeline(events, opt.quant, json.load(open(opt.beats, encoding='utf8')) if opt.beats else None)
+    grid = json.load(open(opt.beats, encoding='utf8')) if opt.beats else None
+    when = Timeline(events, opt.quant, grid)
     length = opt.len or (events['end']['t'] if 'end' in events else None) or 20.0
     total = int(length * RATE)
     out = np.zeros((total + 4 * RATE, 2))
+    send = np.zeros_like(out)   # one shared room, fed by every cue: no reverb on reverb
+    music = levels = None
+    if opt.music:
+        music = place_music(opt.music, total, opt.music_volume,
+                            float((grid or {}).get('start', 0.0)), float((grid or {}).get('from', 0.0)))
+        levels = window_lufs(music)
     decoded, placed, outside = {}, [], []
     last_rr = {}
     seen_counts = {}
@@ -374,17 +444,32 @@ def main():
 
         pan = float(cue.get('pan', ev_meta.get('pan', 0.0)) or 0.0)
         pan = float(np.clip(pan, -0.85, 0.85))
-        sound = sound * db(level + gain_jit) * np.sqrt(2) * np.array([np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)])
-        if dist > 0.15 and opt.room > 0:
-            sound = room_reverb(sound, mix=min(0.35, opt.room * (1.0 + 1.2 * dist)))
+        sound = sound * np.sqrt(2) * np.array([np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)])
+
+        beat = when.cue_time(cue)
+        over = bed = None
+        held = False
+        if levels is not None and 'db' not in cue and (role in OVER_MUSIC or 'over' in cue):
+            over = float(cue.get('over', OVER_MUSIC.get(role)))
+            bed = bed_level(levels, beat)
+        if bed is not None:
+            # the cue's loudest 50 ms lands `over` dB over the music, counting the music under it
+            loudest = float(window_lufs(sound).max())
+            level = bed + 10 * np.log10(max(1e-3, 10 ** (over / 10) - 1)) - loudest
+            ceiling = -1.0 - amp_to_db(sound)
+            if level > ceiling:   # a short sound over loud music: held at -1 dBFS, so it lands lower
+                level = ceiling
+                over = 10 * np.log10(1 + 10 ** ((level + loudest - bed) / 10))
+                held = True
+        sound = sound * db(level + gain_jit)
 
         # Sync anchor: prefer measured sounds.json landmark when present, else signal landmarks
         align = cue.get('align', 'auto')
         chosen = align == 'auto'
         s_meta = meta_by_file.get(os.path.normpath(path))
         marks = landmarks(sound)
-        if chosen and s_meta and 'sync' in s_meta and pitch == 1.0:
-            anchor = int(round(float(s_meta['sync']['at']) * RATE))
+        if chosen and s_meta and 'sync' in s_meta:
+            anchor = int(round(float(s_meta['sync']['at']) / pitch * RATE))   # a higher pitch plays shorter
             align = s_meta['sync'].get('meets', 'start')
         else:
             if chosen:
@@ -393,7 +478,6 @@ def main():
                 fail(f'unknown align "{align}"; use auto, start, arrive, peak or end')
             anchor = marks[align]
 
-        beat = when.cue_time(cue)
         if not 0 <= beat < length:
             outside.append((beat, label(cue), os.path.basename(path)))
         first = int(beat * RATE) - anchor
@@ -401,12 +485,15 @@ def main():
             sound, anchor, first = sound[-first:], anchor + first, 0
         fit = max(0, min(len(sound), len(out) - first))
         out[first:first + fit] += sound[:fit]
+        if opt.room > 0 and (opt.context != 'legacy' or dist > 0.15):
+            send[first:first + fit] += sound[:fit] * min(0.35, opt.room * (1.0 + 1.2 * dist))
         placed.append({'t': beat, 'align': align, 'auto': chosen, 'event': label(cue), 'name': os.path.basename(path),
-                       'role': role, 'db': level, 'actual': (first + anchor) / RATE})
+                       'role': role, 'db': level, 'actual': (first + anchor) / RATE, 'varied': do_vary,
+                       'over': over if bed is not None else None, 'held': held})
 
-    out = out[:total] * db(opt.gain)
-    if opt.room > 0 and opt.context != 'legacy':
-        out = room_reverb(out, mix=min(0.25, opt.room))
+    out, send = out[:total] * db(opt.gain), send[:total] * db(opt.gain)
+    if send.any():
+        out = out + room_reverb(send, mix=1.0) - send   # the room's sound only, once
 
     speaking = None
     if opt.voice:
@@ -416,17 +503,61 @@ def main():
         if opt.voice_carve:
             out = voice_carve_duck(out, v_arr, sr=RATE, broadband_db=0.0, dip_db=-3.5)
 
-    tail = min(total, int(0.6 * RATE))
+    voice_lead = None
+    if opt.full_mix:
+        under = music
+        if under is not None and opt.voice:
+            under = under * gain[:, None]
+            if opt.voice_carve:
+                under = voice_carve_duck(under, v_arr, sr=RATE, broadband_db=0.0, dip_db=-3.5)
+        if under is not None:
+            out = out + under
+        if opt.voice:
+            voice = np.zeros((total, 2))
+            voice[:min(total, len(v_arr))] = v_arr[:total]
+            out = out + voice
+            said = np.zeros(total, bool)
+            spans = np.repeat(speaking, RATE // 100)[:total]
+            said[:len(spans)] = spans
+            if under is not None and said.any():
+                power = lambda x: 10 * np.log10(np.mean(x[said] ** 2) + 1e-12)
+                voice_lead = power(voice) - power(under)
+
+    # Fade what still rings at the end, but never a cue's attack: a logo sting near the end stays whole.
+    last = max((p['actual'] for p in placed), default=0.0)
+    tail = total - max(total - int(0.6 * RATE), int((last + 0.1) * RATE))
+    tail = min(total, max(tail, int(0.015 * RATE)))
     if tail > 0:
         out[total - tail:] *= np.linspace(1, 0, tail)[:, None]
 
-    if opt.lufs is not None:
-        out = normalize_lufs(out, sr=RATE, target_lufs=opt.lufs, ceiling_db=opt.tp)
+    skipped = None
+    lufs = opt.lufs
+    if lufs is not None and music is not None and not opt.full_mix:
+        skipped = 'the levels follow the music; --lufs would move them off it'
+        lufs = None
+    if lufs is not None and not opt.full_mix:
+        now = measure_loudness(out, sr=RATE)['integrated_lufs']
+        if lufs - now > 6 and sounding_share(out) < 0.5:
+            skipped = (f'a sparse effects stem ({now:.1f} LUFS): reaching {lufs:g} would push the cues up '
+                       f'{lufs - now:.0f} dB, so they keep their role levels. Normalize the full mix instead')
+            lufs = None
+    if lufs is not None:
+        out = normalize_lufs(out, sr=RATE, target_lufs=lufs, ceiling_db=opt.tp)
+        short = lufs - measure_loudness(out, sr=RATE)['integrated_lufs']
+        if short > 0.5:   # the limiter took some of it: once more
+            out = limit_true_peak(out * db(min(short, 3.0)), sr=RATE, ceiling_db=opt.tp)
     else:
         out = limit_true_peak(out, sr=RATE, ceiling_db=opt.tp)
 
     write_wav(opt.out, out, sr=RATE, bits=24)
     report(placed, outside, out, length, speaking, opt)
+    if skipped:
+        print(f'WARNING: --lufs skipped: {skipped}')
+    if opt.music and not opt.full_mix:
+        print(f'effects only: keep {os.path.basename(opt.music)} in project.json with volume {opt.music_volume:g}')
+    if voice_lead is not None:
+        print(f'voice: {voice_lead:+.1f} dB over the music while it speaks'
+              + (' (WARNING: under 6 dB, lower --music-volume)' if voice_lead < 6 else ''))
 
 
 def report(placed, outside, out, length, speaking, opt):
@@ -435,7 +566,9 @@ def report(placed, outside, out, length, speaking, opt):
     for p in placed:
         off = (p['actual'] - p['t']) * 1000
         worst = max(worst, abs(off))
-        print(f"{p['t']:6.3f}s  {p['event'][:14]:14s} {p['align'] + ('*' if p['auto'] else ''):7s} {off:+6.1f} ms  {p['name'][:58]}")
+        print(f"{p['t']:6.3f}s  {p['event'][:14]:14s} {p['align'] + ('*' if p['auto'] else ''):7s} {off:+6.1f} ms  {p['name'][:58]}"
+              + (f"  {p['over']:+.1f} dB over the music" + (' (held at -1 dBFS)' if p['held'] else '')
+                 if p['over'] is not None else ''))
 
     peak = 20 * np.log10(np.abs(out).max() + 1e-9)
     tp = true_peak_dbtp(out)
@@ -452,7 +585,8 @@ def report(placed, outside, out, length, speaking, opt):
     for n in range(1, len(placed) + 1):
         if n < len(placed) and placed[n]['name'] == placed[start]['name']:
             continue
-        if n - start >= (3 if opt.vary else 4) and placed[start]['role'] not in ('tick', 'key'):
+        varied = all(p['varied'] for p in placed[start + 1:n])
+        if n - start >= 5 and not varied and placed[start]['role'] not in ('tick', 'key'):
             print(f"WARNING: {placed[start]['name'][:40]} plays {n - start} times in a row from {placed[start]['t']:.2f} s; "
                   'use "files":[...] or --vary to avoid machine-gunning')
         start = n
@@ -471,7 +605,7 @@ def report(placed, outside, out, length, speaking, opt):
         rate_10s = len(non_key) * (10.0 / length)
         if rate_10s > 2.5:
             print(f'WARNING [restraint]: {len(non_key)} prominent cues in {length:.1f} s ({rate_10s:.1f}/10 s) for a music-led mix; '
-                  'pro launch films average 0.2-1.3/10 s — remove routine whooshes/hits and let music carry minor cuts')
+                  'launch films show about 0.2-1.3 prominent ones per 10 s: drop routine whooshes and hits and let the music carry cuts')
         whooshes = [p for p in placed if p['role'] == 'whoosh']
         if len(whooshes) >= 4 and len(whooshes) / length > 0.35:
             print(f'WARNING [whoosh fatigue]: {len(whooshes)} whooshes in {length:.1f} s; reserve whooshes for major screen transitions')

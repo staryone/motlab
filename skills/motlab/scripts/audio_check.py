@@ -9,9 +9,11 @@ loudness-matched HTML audition page. Uses only stdlib, numpy, scipy and ffmpeg.
 import argparse
 import base64
 import html
+import io
 import json
 import os
 import sys
+import wave
 
 import numpy as np
 
@@ -60,7 +62,8 @@ def _mono_mix(arr):
 
 
 def _click_detector(mono, sr, onset_s):
-    """Detect isolated sample discontinuities outside the initial attack window."""
+    """Count lone sample jumps after the initial attack. A jump that comes back within 20 ms (the edges of a square or
+    saw wave, noise, a drum's hiss) is the waveform; a click is alone."""
     if len(mono) < 16:
         return 0
     step = np.abs(np.diff(mono))
@@ -73,8 +76,18 @@ def _click_detector(mono, sr, onset_s):
     ratio = step[skip:] / base[skip:]
     pk = float(np.max(np.abs(mono))) + 1e-9
     sig_mask = step[skip:] > (0.04 * pk)
-    hits = np.flatnonzero((ratio > LIMITS['click_ratio']) & sig_mask)
-    return int(len(hits))
+    hits = np.flatnonzero((ratio > LIMITS['click_ratio']) & sig_mask) + skip
+    near = int(0.020 * sr)
+    clicks, last = 0, -10
+    for i in hits:
+        lo = max(0, i - near)
+        around = step[lo:i + near + 1].copy()
+        around[max(0, i - 3 - lo):i + 4 - lo] = 0.0   # the click's own way up and down
+        if around.max() >= 0.5 * step[i]:
+            continue
+        clicks += i - last > 3
+        last = i
+    return int(clicks)
 
 
 def _stereo_metrics(arr, sr):
@@ -169,28 +182,28 @@ def _loop_metrics(arr, mono, sr):
     if win < 64:
         return {'seam_ratio': round(seam_ratio, 2), 'seam_spectral': 0.0, 'noise_period_corr': 0.0}
 
-    def band_vec(seg):
-        s = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
-        fr = np.fft.rfftfreq(len(seg), 1.0 / sr)
-        centers = np.geomspace(50.0, 12500.0, 24)
-        vals = []
-        ratio = 2.0 ** (1.0 / 6.0)
-        for c in centers:
-            m = (fr >= c / ratio) & (fr < c * ratio)
-            vals.append(10.0 * np.log10(max(1e-12, float(np.mean(s[m])) if np.any(m) else 1e-12)))
-        return np.array(vals)
+    centers = np.geomspace(50.0, 12500.0, 24)
+    fr = np.fft.rfftfreq(win, 1.0 / sr)
+    ratio = 2.0 ** (1.0 / 6.0)
+    masks = [(fr >= c / ratio) & (fr < c * ratio) for c in centers]
+    window = np.hanning(win)
 
+    def band_vec(seg):
+        s = np.abs(np.fft.rfft(seg * window)) ** 2
+        return np.array([10.0 * np.log10(max(1e-12, float(np.mean(s[m])) if np.any(m) else 1e-12)) for m in masks])
+
+    hop = max(1, win // 50)
+    vecs = np.array([band_vec(mono[i:i + win]) for i in range(0, n - win + 1, hop)])
     head_v = band_vec(mono[:win])
     tail_v = band_vec(mono[-win:])
+    floor = max(float(vecs.max()), float(head_v.max()), float(tail_v.max())) - 60.0   # ignore what is inaudible
+    vecs, head_v, tail_v = np.maximum(vecs, floor), np.maximum(head_v, floor), np.maximum(tail_v, floor)
     join_dist = float(np.mean(np.abs(head_v - tail_v)))
-    # Compare join against uniform full-track 100 ms neighbor jumps (includes every bar transition!)
-    hop = max(64, min(win // 4, max(64, n // 450)))
-    starts = list(range(0, max(1, n - win + 1), hop))
-    vecs = [band_vec(mono[s:s + win]) for s in starts]
-    step_gap = max(1, int(round(win / float(hop))))
-    inner_dists = [float(np.mean(np.abs(vecs[i + step_gap] - vecs[i]))) for i in range(len(vecs) - step_gap)]
-    inner_p95 = max(0.8, float(np.percentile(inner_dists, 99)) if inner_dists else 1.0)
-    seam_spec = join_dist / inner_p95
+    # A loop of music changes at its bar lines too: the join is a fault only if it is rougher than any of them.
+    gap = 50
+    body = vecs[gap:-gap] if len(vecs) > 4 * gap else vecs   # not the windows at the join: they hold the fault
+    inner = np.abs(body[gap:] - body[:-gap]).mean(axis=1) if len(body) > gap else np.array([1.0])
+    seam_spec = join_dist / max(0.8, float(inner.max()))
 
     # Check periodic noise-buffer tiling only when crest factor indicates steady bed/texture rather than beat drums
     crest_db = amp_to_db(mono) - float(10.0 * np.log10(max(1e-18, float(np.mean(mono * mono)))))
@@ -308,11 +321,15 @@ def analyze_file(path, sr=RATE, loop=False, film=False, context='balanced', voic
                 flags.append(('CLIP', 'critical', '4+ consecutive flat clipped samples at peak'))
                 break
 
-    tp_limit = 0.0 if is_lossy else -1.0
-    if tp > -0.1:
+    if is_lossy:   # decoded AAC / MP3 already holds the codec overshoot
+        if tp > 0.0:
+            flags.append(('TRUE_PEAK', 'major', f'true peak {tp:.2f} dBTP over 0 dB clips on playback'))
+        elif tp > -0.3 and film:
+            flags.append(('NO_HEADROOM', 'minor', f'true peak {tp:.2f} dBTP has little margin left'))
+    elif tp > -0.1:
         flags.append(('NO_HEADROOM', 'major', f'true peak {tp:.2f} dBTP near/above 0 dB'))
-    elif tp > tp_limit and film:
-        flags.append(('TRUE_PEAK', 'major', f'true peak {tp:.2f} dBTP exceeds {tp_limit:.1f} dBTP web ceiling'))
+    elif tp > -1.0 and film:
+        flags.append(('TRUE_PEAK', 'major', f'true peak {tp:.2f} dBTP exceeds the -1.0 dBTP web ceiling'))
 
     # 2. DC offset (skip false warning on tiny < 0.25s low sub thumps)
     if n > int(0.25 * sr):
@@ -377,8 +394,9 @@ def analyze_file(path, sr=RATE, loop=False, film=False, context='balanced', voic
             tgt = target_lufs if target_lufs is not None else (-14.0 if context != 'sfx-only' else -18.0)
             if loud['integrated_lufs'] < tgt - 5.0 or loud['integrated_lufs'] > tgt + 5.0:
                 flags.append(('LUFS_WINDOW', 'major', f"integrated loudness {loud['integrated_lufs']:.1f} LUFS far from {tgt:.1f} LUFS target"))
-        if context == 'music-led' and film_res and not film and film_res['hit_rate'] > 1.8:
-            flags.append(('OVER_SPOTTED', 'major', f"SFX stem density {film_res['hit_rate']:.2f} salient hits/s is too dense for music-led mix (aim 0.2-1.3 / 10s)"))
+        if context == 'music-led' and film_res and not film and film_res['hit_rate'] * 10 > 2.5:
+            flags.append(('OVER_SPOTTED', 'minor', f"{film_res['hit_rate'] * 10:.1f} salient hits per 10 s; music-led "
+                          'launch films keep about 0.2 to 1.3 prominent effects per 10 s'))
 
     # 9. Voiceover masking check in critical 1-4 kHz intelligibility band
     if voice_path and os.path.exists(voice_path):
@@ -490,15 +508,16 @@ def readout_table(path, sr=RATE):
         seg = mono[a:b]
         if len(seg) < 8:
             continue
-        spec = np.abs(np.fft.rfft(seg)) ** 2
+        win = np.hanning(len(seg))
+        spec = np.abs(np.fft.rfft(seg * win)) ** 2
         fr = np.fft.rfftfreq(len(seg), 1.0 / sr)
         row = []
         for c in OCTAVE_CENTERS:
-            if c >= 0.48 * sr:
+            if c >= 0.48 * sr or len(seg) < sr / (c / sqrt2):   # not even one cycle: no reading
                 row.append(None)
                 continue
             m = (fr >= c / sqrt2) & (fr < c * sqrt2)
-            pwr = float(np.sum(spec[m])) / max(1, len(seg)) if np.any(m) else 0.0
+            pwr = float(np.sum(spec[m])) / max(1e-9, float(np.sum(win ** 2))) if np.any(m) else 0.0
             db_v = 10.0 * np.log10(max(1e-18, pwr))
             peak_cell = max(peak_cell, db_v)
             row.append(db_v)
@@ -519,6 +538,19 @@ def readout_table(path, sr=RATE):
     return '\n'.join(lines)
 
 
+def _wav_data_uri(path, sr=RATE, max_s=90.0):
+    """The file's sound as a 16-bit WAV inside the page: a page opened from disk cannot fetch files next to it, and
+    this plays any format, the sound of an MP4 included. Long files are cut to their first 90 s."""
+    arr = read_audio(path, sr=sr, stereo=False)[:int(max_s * sr)]
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(arr.shape[1])
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(np.clip(np.round(arr * 32767.0), -32768, 32767).astype('<i2').tobytes())
+    return 'data:audio/wav;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')
+
+
 def write_audition_html(results, out_path, target_match_lufs=-18.0):
     """Build a standalone zero-CDN HTML audition sheet with loudness-matched and mono preview."""
     cards = []
@@ -528,12 +560,9 @@ def write_audition_html(results, out_path, target_match_lufs=-18.0):
         ref_l = r['brief_lufs'] if r['duration_s'] < 2.0 else r['integrated_lufs']
         if ref_l > -80.0:
             gain_match_db = round(max(-18.0, min(18.0, target_match_lufs - ref_l)), 1)
-        data_uri = ''
-        if os.path.getsize(p) <= 2_500_000 and p.lower().endswith('.wav'):
-            b64 = base64.b64encode(open(p, 'rb').read()).decode('ascii')
-            data_uri = f'data:audio/wav;base64,{b64}'
-        else:
-            data_uri = os.path.relpath(p, os.path.dirname(os.path.abspath(out_path))).replace('\\', '/')
+        if gain_match_db > 0:
+            gain_match_db = round(max(0.0, min(gain_match_db, -1.0 - r['true_peak_dbtp'])), 1)
+        data_uri = _wav_data_uri(p)
         flags_html = ''.join(
             f"<span class='flag {html.escape(fl['severity'])}'>{html.escape(fl['code'])}</span>"
             for fl in r['flags']

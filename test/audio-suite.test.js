@@ -193,6 +193,147 @@ test('synth_music + beats sections + beats cut: composes seamless loop and cuts 
   assert.match(chkCut.stdout, /Summary: 1 file\(s\), 0 critical\/major flag\(s\)/);
 });
 
+test('beats cut: exact length, the track\'s own ending, and every downbeat on the new beats.json', () => {
+  const out = pyCode(`
+import json, os, subprocess, sys, numpy as np
+sys.path.insert(0, sys.argv[1])
+import audio_dsp as dsp
+
+tmp = sys.argv[2]
+sr, beat = dsp.RATE, 0.5   # 120 BPM, 16 bars from 0 s, then a bell that rings for 1 s
+t = np.arange(int(0.12 * sr)) / sr
+kick = np.sin(2 * np.pi * 55 * t) * np.exp(-t * 30)
+x = np.zeros(33 * sr)
+for n in range(64):
+    x[int(n * beat * sr):int(n * beat * sr) + len(t)] += kick * (0.8 if n % 4 == 0 else 0.4)
+tb = np.arange(sr) / sr
+x[32 * sr:] += 0.5 * np.sin(2 * np.pi * 900 * tb) * np.exp(-tb * 3)
+src, grid = os.path.join(tmp, 'bars.wav'), os.path.join(tmp, 'bars.json')
+dsp.write_wav(src, np.column_stack([x, x]))
+tool = os.path.join(sys.argv[1], 'beats.py')
+subprocess.run([sys.executable, tool, src, grid, '--downbeat', '1'], check=True, capture_output=True)
+first = json.load(open(grid))['bars'][0]
+assert first < 0.03, f'the beat on the first sample was missed: bar 1 at {first}'
+
+# 20 s cannot be made of whole 2 s bars: the rest comes off the intro
+dst = os.path.join(tmp, 'bars-cut.wav')
+r = subprocess.run([sys.executable, tool, 'cut', src, grid, dst, '--target', '20'], capture_output=True, text=True)
+assert r.returncode == 0 and 'duration 20.000s' in r.stdout, r.stdout + r.stderr
+y = dsp.read_audio(dst, stereo=True)[:, 0]
+bars = json.load(open(os.path.join(tmp, 'bars-cut.beats.json')))['bars']
+for b in bars[:-1]:   # each downbeat is a loud kick (the last one is the bell)
+    a = max(0, int((b - 0.03) * sr))
+    hit = a + np.flatnonzero(np.abs(y[a:a + int(0.06 * sr)]) > 0.2)
+    assert len(hit) and abs(hit[0] / sr - b) < 0.008, (b, hit[:1] / sr)
+tail = y[-int(0.8 * sr):]
+assert np.sqrt(np.mean(tail ** 2)) > 0.01, 'the ending bell was cut off'
+assert np.flatnonzero(np.abs(y) > 1e-3)[0] / sr < 0.05, 'silence was put at the start'
+
+# a loop that never changes is one section, without a drop
+flat = os.path.join(tmp, 'flat.wav')
+bar = x[:int(4 * beat * sr)]
+loop = np.tile(bar, 24) + np.random.default_rng(1).standard_normal(len(bar) * 24) * 0.0008
+dsp.write_wav(flat, np.column_stack([loop, loop]))
+subprocess.run([sys.executable, tool, flat, grid, '--downbeat', '1'], check=True, capture_output=True)
+labels = [s['label'] for s in json.load(open(grid))['sections']]
+assert labels == ['groove'], labels
+print('ok')
+`, dir);
+  assert.equal(out.trim(), 'ok');
+});
+
+test('mix.py: no boost of a sparse stem, levels over the music, a full mix at -14 LUFS, an end sting kept whole', () => {
+  const out = pyCode(`
+import json, os, subprocess, sys, numpy as np
+sys.path.insert(0, sys.argv[1])
+import audio_dsp as dsp, synth_sfx, mix
+
+tmp = os.path.join(sys.argv[2], 'levels')
+lib = os.path.join(tmp, 'lib')
+os.makedirs(lib, exist_ok=True)
+for name in ('click', 'tap', 'sting'):
+    wav, _ = synth_sfx.synthesize_recipe(name, seed=1)
+    dsp.write_wav(os.path.join(lib, name + '.wav'), wav)
+sr = dsp.RATE
+
+def run(cues, *extra):
+    cj, dst = os.path.join(tmp, 'cues.json'), os.path.join(tmp, 'out.wav')
+    json.dump(cues, open(cj, 'w'))
+    r = subprocess.run([sys.executable, mix.__file__, cj, dst, '--lib', lib, '--len', '10', *extra],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return dsp.read_audio(dst, stereo=True), r.stdout
+
+peak = lambda y, t: dsp.amp_to_db(y[int(t * sr):int((t + 0.3) * sr)])
+
+y, log = run([{'at': t, 'file': 'click', 'role': 'click'} for t in (1, 4, 7)], '--context', 'music-led', '--lufs', '-20')
+assert '--lufs skipped' in log and abs(peak(y, 1) - -23) < 0.6, (log, peak(y, 1))
+
+t = np.arange(10 * sr) / sr
+pad = 0.02 * (np.sin(2 * np.pi * 220 * t) + 0.3 * np.sin(2 * np.pi * 1760 * t))
+pad *= np.where(t < 5, 1.0, 2.0)   # 6 dB louder from 5 s
+music = os.path.join(tmp, 'music.wav')
+dsp.write_wav(music, np.column_stack([pad, pad]))
+two = [{'at': 2.0, 'file': 'tap', 'role': 'tap'}, {'at': 7.0, 'file': 'tap', 'role': 'tap'}]
+y, log = run(two, '--music', music)
+assert abs((peak(y, 2.0) - peak(y, 7.0)) - -6) < 0.6, 'the cue does not follow the music'
+bed = dsp.read_audio(music, stereo=True)
+levels = mix.window_lufs(bed)
+heard = (y + bed)[int(1.95 * sr):int(2.2 * sr)]
+over = mix.window_lufs(heard).max() - mix.bed_level(levels, 2.0)
+assert abs(over - mix.OVER_MUSIC['tap']) < 1.0, over
+assert 'effects only' in log
+
+sting = [{'at': 9.7, 'file': 'sting', 'role': 'sting'}]
+y, _ = run(sting)
+assert abs(peak(y, 9.69) - -9) < 0.6, f'an end sting was faded: {peak(y, 9.69)}'
+y, log = run(two + sting, '--music', music, '--full-mix', '--lufs', '-14')
+assert abs(dsp.measure_loudness(y)['integrated_lufs'] - -14) < 0.5, log
+assert dsp.true_peak_dbtp(y) <= -0.95
+assert dsp.amp_to_db(y[int(4.0 * sr):int(4.5 * sr)]) > -40, 'the music is not in the full mix'
+print('ok')
+`, dir);
+  assert.equal(out.trim(), 'ok');
+});
+
+test('synth_music stays in key and its loops pass; audio_check knows a click from a waveform', () => {
+  const work = join(dir, 'detect');
+  mkdirSync(work, { recursive: true });
+  const out = pyCode(`
+import os, sys, numpy as np
+sys.path.insert(0, sys.argv[1])
+import audio_dsp as dsp, audio_check as qc, synth_music
+
+for mode in ('maj', 'min'):
+    scale = synth_music.SCALES[mode]
+    for degree, intervals in synth_music.PROGRESSIONS[mode]:
+        assert all((scale[degree] + i) % 12 in scale for i in intervals), (mode, degree, intervals)
+
+p = os.path.join(sys.argv[2], 'loop.wav')
+wav, _ = synth_music.compose('chiptune-arcade', bars=4, loop=True)
+dsp.write_wav(p, wav)
+codes = [f['code'] for f in qc.analyze_file(p, loop=True)['flags']]
+assert not {'CLICK', 'SEAM', 'SEAM_SPECTRAL'} & set(codes), codes
+
+sr = dsp.RATE
+t = np.arange(sr) / sr
+env = np.minimum(1.0, t / 0.004) * np.exp(-t * 3)
+square = np.where(np.mod(t * 523.25, 1.0) < 0.5, 0.3, -0.3) * env
+assert qc._click_detector(square, sr, 0.0) == 0
+click = 0.4 * np.sin(2 * np.pi * 440 * t) * env
+click[20000] += 0.6
+assert qc._click_detector(click, sr, 0.0) == 1
+
+big = os.path.join(sys.argv[2], 'long.wav')   # over the old 2.5 MB limit: the page must still carry the sound
+dsp.write_wav(big, np.random.default_rng(1).standard_normal((10 * sr, 2)) * 0.1)
+page = os.path.join(sys.argv[2], 'audition.html')
+qc.write_audition_html([qc.analyze_file(big)], page)
+assert "data-src='data:audio/wav;base64," in open(page, encoding='utf-8').read()
+print('ok')
+`, work);
+  assert.equal(out.trim(), 'ok');
+});
+
 test('audio_bridge, motlab audio-check CLI, and doctor optional hooks work offline safely', () => {
   const probe = py([join(scripts, 'audio_bridge.py'), 'probe', '--json']);
   const pJson = JSON.parse(probe.stdout);

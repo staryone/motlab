@@ -6,6 +6,9 @@ and wraps explicit user-authorized calls (`earshot-critique`, `elevenlabs-sfx`,
 `elevenlabs-music`, `local-music`, `local-foley`). If an MCP tool (such as
 ElevenLabs MCP or earshot MCP) is active in the agent session, prefer calling it
 directly and never spend paid credits without explicit user confirmation.
+
+`local-foley` talks to an MMAudio server. MMAudio's released weights are CC-BY-NC 4.0: its output is not for
+client or commercial work.
 """
 import argparse
 import json
@@ -136,7 +139,7 @@ def main():
     p_lm.add_argument('--bpm', type=float, default=110.0)
     p_lm.add_argument('--url', default=os.environ.get('MOTLAB_ACES_URL') or os.environ.get('ACESTEP_API_URL'))
 
-    p_lf = sub.add_parser('local-foley', help='Request audio bytes from a local MMAudio HTTP endpoint')
+    p_lf = sub.add_parser('local-foley', help='Request audio from a local MMAudio server (weights CC-BY-NC: non-commercial only)')
     p_lf.add_argument('--prompt', required=True)
     p_lf.add_argument('--out', required=True)
     p_lf.add_argument('--duration', type=float, default=8.0)
@@ -167,7 +170,8 @@ def main():
         raise SystemExit(subprocess.run(cmd).returncode)
 
     if args.cmd == 'elevenlabs-sfx':
-        payload = {'text': args.prompt, 'prompt_influence': args.influence}
+        # v2, the API's default, is removed on 2027-03-01
+        payload = {'text': args.prompt, 'model_id': 'eleven_text_to_sound_v3', 'prompt_influence': args.influence}
         if args.duration is not None:
             payload['duration_seconds'] = args.duration
         _elevenlabs_post('/v1/sound-generation', payload, args.out, yes=args.confirm_paid)
@@ -187,6 +191,7 @@ def main():
     if args.cmd == 'local-foley':
         if not args.url:
             sys.exit('audio_bridge.py: set --url or MOTLAB_MMAUDIO_URL to a local MMAudio HTTP audio endpoint.')
+        print('note: MMAudio weights are CC-BY-NC 4.0, so this sound is not for client or commercial work')
         _post_local_json(args.url, {'prompt': args.prompt, 'duration': args.duration}, args.out)
 
 
