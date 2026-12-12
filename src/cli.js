@@ -59,6 +59,9 @@ const USAGE = `motlab: render a canvas page (canvas #c, renderAt(t), TOTAL, read
                                                      --want lines and against sounds it could be mistaken for, and says
                                                      match, unsure or no, best first. The model (LAION CLAP) is downloaded
                                                      on the first run: about 310 MB with WebGPU (fp16), 160 MB with --cpu
+  motlab audio-check <sound|folder|project> [--film] [--set] [--loop] [--context balanced|music-led|voice-led|sfx-only|ui-demo]
+                                                     measures ITU-R BS.1770 LUFS, 4x true peak, signal integrity,
+                                                     restraint density, 10-band octave readout and HTML audition sheet
   motlab styles [families|browse|search|show|pick|compose|stats] [...]
                                                      browse, search, auto-pick and combine ready-made animation styles
                                                      from skills/motlab-styles/ (4,800+ permissive open-source styles)
@@ -137,6 +140,15 @@ export async function main(argv) {
   if (argv[0] === 'styles') {
     const { runStylesCli } = await import('../skills/motlab-styles/scripts/styles.mjs');
     return runStylesCli(argv.slice(1));
+  }
+  if (argv[0] === 'audio-check') {
+    const script = fileURLToPath(new URL('../skills/motlab/scripts/audio_check.py', import.meta.url));
+    const pyBins = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'];
+    for (const py of pyBins) {
+      const r = spawnSync(py, [script, ...argv.slice(1)], { stdio: 'inherit' });
+      if (!r.error) return r.status ?? 1;
+    }
+    throw new Error('audio-check requires Python 3 with numpy and scipy (check with motlab doctor)');
   }
   const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     fps: { type: 'string' }, scale: { type: 'string' }, audio: { type: 'string' }, encoder: { type: 'string' }, codec: { type: 'string' },

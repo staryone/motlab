@@ -106,12 +106,7 @@ its message says why; never stash, reset or discard their changes. The new skill
    constant near the top, so changing the timing means editing one place. Footage goes in as a layer (`references/footage.md`). Copy templates and scripts from this skill's
    folder next to the scenes as needed. Every scene is finished work, built to `technique.md` and the chosen look: no
    placeholder frames, rough sketches or shots left for later.
-5. **Sound, now or later.** Music and effects can come after the picture. The first build may be silent, or carry
-   only the music if the user already gave it. When music arrives later, re-time the shots to its phrases if the user
-   wants that. `scripts/beats.py` gives its beats and bars in video time, and each scene knows where it starts in the
-   video from `window.SCENE_START` (`references/sound-and-music.md`, "Timing to music"). Build the effects mix with `mix.py` from the pages' `EVENTS` (`references/sound-and-music.md`), save it
-   in `<video>/audio/`, and list it in `project.json` with the music, voiceover and any footage sound, so the viewer
-   plays it and Export includes it.
+5. **Sound, now or later.** Music and effects can come after the picture. Read `references/audio-direction.md` before placing cues so effects stay selective and balanced rather than over-swooshed. The first build may be silent, or carry only the music if the user already gave it (or a free track from `scripts/get_sfx.py search "..." --music`, or a bar-locked underscore from `scripts/synth_music.py`). `scripts/beats.py` gives beats, bars, phrases and sections in video time, and `beats.py cut` makes a track the video's length while keeping its ending; each scene knows where it starts from `window.SCENE_START` (`references/sound-and-music.md`). Build effects with `mix.py` from the pages' `EVENTS` (`--context music-led|voice-led|sfx-only`). With music, pass `--music` so each effect sits over what the music does there, and `--full-mix --lufs -14` to write the whole soundtrack as the one file in `project.json`. Verify with `motlab audio-check` (and `--audition` HTML if useful).
 6. **Check stills and motion yourself.** `motlab stills <page> <outDir> 0.5 1.2 …` (it serves the folder with `project.json`, so
    the page can load files from the whole project), then `python3 scripts/contact_sheet.py <outDir> sheet.jpg` and look at it. Look
    inside every transition at three or four moments as well as at the still parts, and put the references next to the
@@ -345,7 +340,7 @@ Before the video is shared, settle these with the user:
 | rendering a product in Blender, shaded or in the flat look | `references/blender.md` |
 | animation that sticks to footage (a phone's screen, a wall, a table), follows a thing in it, or bends it (a crack, a ripple, a shockwave) | `references/on-footage.md` |
 | ending an animation on real footage | `references/into-footage.md` |
-| sound effects, a voiceover or music | `references/sound-and-music.md` |
+| sound effects, restraint, loudness hierarchy, sync physics and music spotting | `references/audio-direction.md`, `references/sound-and-music.md` |
 | easing, springs, motion blur, a camera, shake, parallax, sprites and sprite stacks, transitions between scenes, GSAP, Anime.js, Lottie or Theatre.js | `references/motion-and-libraries.md` |
 | a frame looks wrong or a render misbehaves | `references/pitfalls.md` |
 
@@ -384,12 +379,7 @@ and how to install it before you start.
 - `cut_pauses.py`: cuts the pauses out of a talking-head recording into `cuts.json`, with `--audio-out` writes the
   voice with the same cuts, and with `--sections` splits the take into one scene per section.
   The take ends at the shorter audio/video duration (container duration if unavailable), ignoring subtitle and data tracks.
-- `mix.py`: puts library sounds on the page's events at a level set by their role, lowers them under a voiceover,
-  reports how close each landed and which moments to listen to, and with `--beats` puts them on bars of the music.
-  `beats.py`: the tempo, beats, bars and biggest rise of a music track, in video time. `synth_sfx.py`: builds a free sound kit. `get_sfx.py`: finds openly licensed sounds on
-  Openverse and downloads them with a `CREDITS.md`, and `keep` copies the ones `motlab sfx` passed into the video.
-  `motlab sfx` checks that each sound is the one asked for before it is used (`references/sound-and-music.md`). If the user has earshot (`earshot --help` runs, or its MCP tools
-  are listed), use it to pick sounds and measure the mix (`references/sound-and-music.md`).
+- `mix.py`: places sounds on beats and events at role levels (`--context`) or over the music (`--music`), with ease-matched peak sync, round-robin variants, voice ducking and carve, a shared room, and `--full-mix --lufs -14` to master music, voice and effects with a 4x true-peak limiter. `beats.py`: tempo, beats, bars, 4-bar phrases, structural sections (`intro..outro`), and `cut`, which drops bars to make a track an exact length and writes its new `beats.json`. `synth_sfx.py`: 9 starter WAVs plus 4-layer physical foley packs, seamless ambience loops and variant generation. `synth_music.py`: offline 4-voice bar-locked underscore generator with `beats.json` output. `audio_check.py` (or `motlab audio-check`): BS.1770/dBTP metering, signal/restraint/voice-masking QC, 10-band octave table and HTML audition sheet. `get_sfx.py`: searches and downloads free sounds with their `CREDITS.md` lines, CC0 and CC BY effects from Openverse and music with `--music` (Kevin MacLeod's CC BY catalogue, or CC0). `audio_bridge.py`: thin optional hooks for `earshot`, ElevenLabs (`--confirm-paid` / MCP), local SFX libraries and `ACE-Step`/`MMAudio` (MMAudio's weights are non-commercial).
 - `blender/`: `kit.py` (scene, light, camera and render helpers), `tracks.py` (move curves), `mesh_from_sdf.py`
   (meshes from distance functions) and `example_scene.py`, a complete scene to start from.
 - `compose_into_clip.py`: joins transparent PNG frames from a Blender render to a real clip, so the render hands over

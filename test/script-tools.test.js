@@ -1,5 +1,5 @@
-// Small skill scripts on made-up input: synth_sfx.py writes its sounds, get_sfx.py keep copies checked sounds with their
-// credits, contact_sheet.py lays stills out in time order,
+// Small skill scripts on made-up input: synth_sfx.py writes its sounds, get_sfx.py ranks music and keeps checked sounds
+// with their credits, contact_sheet.py lays stills out in time order,
 // split.py cuts a picture into layers that stack back into it, and palette.py finds a picture's colours and measures
 // how much of an asset is off the kit's palette. Needs Python with numpy, scipy and Pillow, and ffmpeg.
 import assert from 'node:assert/strict';
@@ -44,6 +44,27 @@ test('synth_sfx.py writes nine 48 kHz stereo sounds of their lengths, peaking at
     for (let i = 44; i < b.length; i += 2) peak = Math.max(peak, Math.abs(b.readInt16LE(i)));
     assert.ok(Math.abs(peak / 32767 - 0.89) < 0.005, `${name} peaks at ${(peak / 32767).toFixed(3)}`);
   }
+});
+
+test('get_sfx.py ranks music by words and length, credits an Incompetech track, and never asks for share-alike', () => {
+  const out = join(dir, 'music');
+  // the catalogue and the download are faked, so nothing goes over the network
+  const lines = py(['-c', `
+import sys, json; sys.path.insert(0, sys.argv[1]); import get_sfx as g
+def piece(title, feel, length, uploaded, isrc):
+    return {'title': title, 'feel': feel, 'instruments': 'Piano', 'genre': 2, 'length': length, 'uploaded': uploaded,
+            'description': '', 'isrc': isrc, 'filename': title + '.mp3'}
+pieces = [piece('Old One', 'Calming', '00:02:00', '2020', 'A1'), piece('Bright One', 'Bright', '00:02:00', '2021', 'B1'),
+          piece('New One', 'Calming', '00:02:00', '2022', 'C1'), piece('Long One', 'Calming', '00:09:00', '2023', 'D1')]
+print(json.dumps([p['title'] for p in g.music_matches([dict(p) for p in pieces], ['calm', 'piano'], hi=180)]))
+files = {'genre.json': json.dumps([{'id': 2, 'genre': 'Pop'}]), 'pieces.json': json.dumps(pieces)}
+g.fetch = lambda url: files.get(url.rsplit('/', 1)[-1], url).encode()
+g.get(['inc:C1', '--out', sys.argv[2]])
+print(g.LICENSES['commercial'])`, scripts, out]).trim().split(/\r?\n/);
+  assert.equal(lines[0], '["New One", "Old One", "Bright One"]');
+  assert.equal(lines.at(-1), 'cc0,pdm,by');
+  assert.equal(readFileSync(join(out, 'new-one-C1.mp3'), 'utf8'), 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/New%20One.mp3');
+  assert.match(readFileSync(join(out, 'CREDITS.md'), 'utf8'), /`new-one-C1\.mp3`: "New One" Kevin MacLeod \(incompetech\.com\)\. .*Attribution 4\.0/);
 });
 
 test('get_sfx.py keep copies the matches from motlab sfx into the project, with only their credit lines', () => {

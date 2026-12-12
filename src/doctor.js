@@ -48,7 +48,21 @@ export function checks() {
       fix: `${py.p} -m pip install -r "${fileURLToPath(new URL('../skills/motlab/requirements.txt', import.meta.url))}"` });   // the full path: an npm install is not the current folder
   }
   out.push(earshotCheck());
+  out.push(audioConnectorsCheck());
   return out;
+}
+
+// Optional external audio connectors / local sample library env hooks (never fail doctor()).
+export function audioConnectorsCheck(env = process.env) {
+  const active = [];
+  if (env.ELEVENLABS_API_KEY) active.push('ElevenLabs API key');
+  if (env.MOTLAB_SFX_LIB || env.SFX_SKILL_LIBRARY) active.push('local SFX library');
+  if (env.MOTLAB_ACES_URL || env.ACESTEP_API_URL) active.push('ACE-Step URL');
+  if (env.MOTLAB_MMAUDIO_URL || env.MMAUDIO_API_URL) active.push('MMAudio URL (non-commercial weights)');
+  const name = 'optional audio hooks (ElevenLabs / local SFX lib / AI audio servers)';
+  return active.length
+    ? { name, ok: true, optional: true, detail: active.join(', '), fix: '' }
+    : { name, ok: false, optional: true, detail: 'none configured (built-in offline synth_sfx / synth_music / Openverse still work)', fix: 'set ELEVENLABS_API_KEY / MOTLAB_SFX_LIB, or connect ElevenLabs MCP in your agent' };
 }
 
 // earshot (github.com/Leonxlnx/earshot, MIT) lets the agent listen: the skill uses it to pick sounds and check a mix
