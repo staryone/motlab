@@ -4,8 +4,9 @@
     python3 beats.py cut <track> <beats.json> <out.wav> --target <seconds> [--fade 0.08]
 
 cut drops whole bars from the middle so that the output is exactly --target seconds long and ends with the track's own
-ending: a few bars go at a bar line, the rest of the difference comes off the intro. It writes the bar grid of the
-result to <out>.beats.json, so use that file (and the cut with "from": 0) from then on.
+ending: a few bars go at a bar line, the rest of the difference comes off the intro. It keeps the bar of the biggest
+rise (the drop) when the target allows, and does not count the inaudible tail after the ending. It writes the bar grid
+of the result to <out>.beats.json, so use that file (and the cut with "from": 0) from then on.
 
 --start, --from, --duration   the track's entry in project.json: where it starts in the video, where in the file it
                               starts reading, and how much of it plays. Every time written is in video time, so a
@@ -279,9 +280,17 @@ def cut_to_duration(track, beats_json, out_path, target_sec, crossfade_s=0.08):
         info = json.load(f)
     start, skip = float(info.get('start', 0.0)), float(info.get('from', 0.0))
     seg = read_audio(track, sr=SR_OUT, stereo=True)[int(round(skip * SR_OUT)):]   # what the project plays
+    level = np.abs(seg).max(axis=1)
+    heard = np.flatnonzero(level > level.max() * 10 ** (-50 / 20)) if len(seg) else []
+    if len(heard) and heard[-1] + int(0.3 * SR_OUT) < len(seg):   # a long silent tail is not the ending
+        seg = seg[:heard[-1] + int(0.3 * SR_OUT)].copy()
+        fade = int(0.1 * SR_OUT)
+        seg[-fade:] *= np.linspace(1.0, 0.0, fade)[:, None]
     total = len(seg) / float(SR_OUT)
     bars = [b - start for b in info.get('bars', [])]
     bars = [b for b in bars if 0.05 < b < total - 0.1]
+    rise = info.get('rise')
+    drop = int(np.argmin([abs(b - (rise - start)) for b in bars])) if bars and rise is not None else None
     bar_len = float(np.median(np.diff(bars))) if len(bars) > 1 else 0.0
 
     # Which bars [a, b) to drop. a == b drops none and only trims the intro. b is at most the last bar, so the ending
@@ -296,6 +305,8 @@ def cut_to_duration(track, beats_json, out_path, target_sec, crossfade_s=0.08):
             if over < -0.5 or over > bar_len + 0.1:
                 continue
             score = (over if over >= 0 else -3.0 * over) / bar_len
+            if drop is not None and a <= drop < b:
+                score += 2.0   # the drop is the film's payoff: cut it only when nothing else fits
             if b > a:
                 ia, ib = int(round(bars[a] * SR_OUT)), int(round(bars[b] * SR_OUT))
                 w = int(0.10 * SR_OUT)

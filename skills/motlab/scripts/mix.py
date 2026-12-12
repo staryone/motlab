@@ -225,6 +225,9 @@ def place_music(path, total, volume, start, skip):
     out = np.zeros((total, 2))
     n = max(0, min(len(music), total - at))
     out[at:at + n] = music[:n] * volume
+    if (skip or start < 0) and n:   # entered in the middle of the file: no click
+        fade = min(n, int(0.02 * RATE))
+        out[at:at + fade] *= np.linspace(0, 1, fade)[:, None]
     return out
 
 

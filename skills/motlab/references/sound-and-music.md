@@ -241,7 +241,8 @@ their plan.
 - For a track longer than the video, cut it to the video's length so that it ends on its own ending:
   `python3 scripts/beats.py cut <video>/audio/music.mp3 <video>/audio/beats.json <video>/audio/music-cut.wav --target 18.0`.
   Whole bars go from the middle, at a bar line, and any rest comes off the intro (or up to half a second of silence is
-  added at the start). Use the new file with `"from": 0` and no `"duration"`, and the `music-cut.beats.json` written
+  added at the start). It keeps the bar of the biggest rise, the drop, when the target allows, and does not count an
+  inaudible tail as the ending. Use the new file with `"from": 0` and no `"duration"`, and the `music-cut.beats.json` written
   next to it, which has the beats and bars of the result.
 - When the user has no music yet and wants a royalty-free underscore locked to exact bars/key immediately offline, generate one with `synth_music.py`:
   `python3 scripts/synth_music.py <video>/audio/music.wav --preset minimal-pulse --bars 8 --bpm 112 --key C:maj --beats-out <video>/audio/beats.json`.
