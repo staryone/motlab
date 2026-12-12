@@ -79,9 +79,11 @@ principles: **pro effects are short, dry, band-limited, near-mono and materially
 ## 4. Loudness hierarchy & frequency space
 
 Never balance sound effects by hitting `-4` or `-9 dBFS` full-scale peaks across everything. With music, set them
-against the music at that moment: `mix.py --music` puts each cue's loudest 50 ms a few dB over the music in the second
-before it (`+3` for ticks to `+9` for swishes, medians measured for music-led launch films). The levels below are for
-planning and for films without music:
+against the music at that moment: `mix.py --music` sets each cue's loudest 50 ms against the music in the second before
+it. In a film led by music or a voice, the effects sit inside the music, soft, and do not lead: taps, clicks, ticks
+and whooshes 3 to 6 dB under it, and only the payoff's hit or sting a few dB over (`--context music-led`, softer
+again with `voice-led`). Over the music is for punchy launch films, and only when the brief asks for that
+(`--context launch`). The levels below are for planning and for films without music:
 
 | Layer / Role | Target level in full mix | Role relative to mix / bed | Frequency & processing rules |
 |---|---|---|---|
@@ -90,7 +92,7 @@ planning and for films without music:
 | **Hero Impact / Stop-Down Hit** | Peak at `-6..-10 dBFS` *(rare: 1–3 per video)*. | `+6` to `+12 dB` briefly over music (`t20 ~ 60 ms`), or at body level in a stop-down. | 4-layer stack (`crack + modal/punch body + clean sub + short room`); add 2nd/3rd sub harmonics (`-14 dB`) so laptops/phones hear the weight (`>= 400 Hz`). |
 | **Motion Whoosh / Riser** | `-18` to `-14 dBFS` peak (warm low focus). | `+3` to `+8 dB` gently over music bed; swells down smoothly before any landing hit (`~80 ms` clear). | Carve `1-4 kHz` if speech is active; roll off sub mud `< 150 Hz` on risers. |
 | **UI (`click`, `tick`, `pop`, `tap`)** | `-20` to `-28 dBFS` peak; `hover` `6-10 dB` softer still. | `-10` to `-16 dB` under music peaks; lowered another `2-6 dB` under voiceover. | High-pass `< 120-200 Hz` (`typing < 2 kHz`) so low end never turns muddy; trim dead silence before frame 0 (`Kaaresoja 2016`). |
-| **Music Bed** | `-17..-20 LUFS` standalone; **`-22..-28 LUFS` under voice**. | Carries the edit groove; duck `-6..-9 dB` + gently dip `2-4 kHz` (`-3 dB`) during active VO. | Single continuous track (or bar-edited seamlessly); end at body level or with a clean `0.3-2.5 s` button/chord ring-out. |
+| **Music Bed** | `-17..-20 LUFS` standalone; **`-22..-28 LUFS` under voice**. | Carries the edit groove; under active VO it goes down until the voice stands about `10 dB` over it, from just before the first word and held through short pauses so it never pumps (`mix.py --voice`), with a gentle `2-4 kHz` dip (`--voice-carve`). | Single continuous track (or bar-edited seamlessly); end at body level or with a clean `0.3-2.5 s` button/chord ring-out. |
 | **Ambience / Room Tone** | **`-28` to `-38 LUFS`**. | Felt only when absent; `8-16 dB` under dialogue/foreground. | High-pass `< 100-120 Hz` to keep sub-bass strictly clear for kick/impacts. |
 
 Do not normalize a sparse effects stem to a loudness target: a few clicks would be pushed 20 dB up to reach it.
