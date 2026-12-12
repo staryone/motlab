@@ -31,13 +31,22 @@ their onset and length in `mix.py`'s printout.
   folder with the sound you need to shortlist it by what the files actually are, then copy the matches this video uses
   into its folder. Recorded libraries sound richest, but read their licence for this kind of use.
 - For recorded sounds, `python3 scripts/get_sfx.py search "soft whoosh" --max 2` searches Openverse (CC0 by default;
-  `--license commercial` adds CC BY and BY-SA, which need a credit). Download five to ten candidates per sound into a
-  folder outside the video with `python3 scripts/get_sfx.py get <id> ... --out sounds/candidates/coin`, check them,
-  then `python3 scripts/get_sfx.py keep --matches sounds/candidates/coin/scores.json --out <video>/audio/sfx`, which
-  copies the matches with their credit lines. Without a key Openverse allows 20 requests a minute and 200 a day. Most
-  results are Freesound's MP3 previews, which are fine for UI sounds and whooshes. Ask before downloading, and tell the
-  user which sounds need a credit.
-- Prefer recorded sounds with a named licence. Synthesis is for short UI tones and for when nothing else is there.
+  `--license commercial` adds CC BY, which needs a credit). It needs no key and no paid service. CC BY-SA and BY-ND
+  never come back: under CC 4.0, sound synced to video is an adapted work, so SA would put the video under the same
+  licence and ND forbids it. Download five to ten candidates per sound into a folder outside the video with
+  `python3 scripts/get_sfx.py get <id> ... --out sounds/candidates/coin`, check them, then
+  `python3 scripts/get_sfx.py keep --matches sounds/candidates/coin/scores.json --out <video>/audio/sfx`, which copies
+  the matches with their credit lines. Without a key Openverse allows 20 requests a minute and 200 a day. Most results
+  are Freesound's MP3 previews, which are fine for UI sounds and whooshes. Ask before downloading, and tell the user
+  which sounds need a credit.
+- Choose the source by the kind of sound, and prefer a named licence. A physical thing (a coin, water, wood, keys,
+  footsteps) comes best from a recording, or from ElevenLabs when the user has it connected and asks. A designed sound
+  (riser, impact, sub bass, notification ding, logo sting) can be made in code. In one blind test (2026-12-12, one 16 s
+  ad, one listener) the pick was ElevenLabs for a coin, a water plop and ticks, code-made sounds for the ding, riser,
+  hit, sub and sting, and none of four whooshes. Take that as a starting point and let the user listen.
+- Do not script downloads from other free sound sites: Mixkit's terms forbid mass downloading with scripts, Pixabay has
+  no API for audio and refuses scripted requests, and Kenney's robots.txt turns AI agents away. The user can download
+  from them by hand; run `motlab sfx` on the folder.
 - With no library, `python3 scripts/synth_sfx.py sounds/` writes the nine starter 48 kHz WAVs (`whoosh`, `pop`, `tick`, `thud`, `shutter`, `riser`, `air bed`). For bespoke multi-layer, key-tuned or palette-matched cues (`minimal`, `warm`, `retro`, `cinema`), generate individual recipes or anti-machine-gun variation pools (`--recipe whoosh_big --ease ease-out`, `--recipe modal_wood --variants 5 --meta sounds/sounds.json`, `--recipe air_bed --dur 6` for seamless loops). Complex organic recordings (a coin, real footsteps, animals) still come best from real recordings checked with `motlab sfx`.
 - If the user has optional external audio tools connected (`python3 scripts/audio_bridge.py probe` / `motlab doctor`, or ElevenLabs / earshot MCP tools in the session) and explicitly authorizes generating sounds or inspecting mixes, use those MCP tools directly or invoke `audio_bridge.py` cleanly. Paid APIs spend credits, so always ask first.
 
@@ -228,10 +237,21 @@ change tempo, swing, or start with a long intro without drums.
 
 ## Music
 
-Write a prompt for a music generator such as Suno with the exact length the video needs. The user generates the track and
-sends the file, which goes into `project.json` at a level below the effects and the voice. Check whether the user has
-a connector for the service before assuming they work in its website, and point out that commercial use can depend on
-their plan.
+When the user has no track, find free ones for them to choose from:
+
+- `python3 scripts/get_sfx.py search "bright ukulele" --music --max 180` searches Kevin MacLeod's catalogue
+  (incompetech.com, CC BY 4.0) by mood, genre, instrument and length, and shows each track's BPM. The credit line that
+  `get` writes into `CREDITS.md` has to be where viewers can find it (the video's description or credits). A video that
+  cannot carry a credit needs a CC0 track or a paid licence from the author.
+- `--music --license cc0` searches Openverse for CC0 music of 30 s or more, mostly Freesound loops: no credit needed.
+
+Offer two or three, ask before downloading (a track is several MB), and let the user listen. Then take its beats with
+`beats.py` and cut it to the video's length.
+
+For a track made to order, write a prompt for a music generator such as Suno with the exact length the video needs. The
+user generates the track and sends the file, which goes into `project.json` at a level below the effects and the voice.
+Check whether the user has a connector for the service before assuming they work in its website, and point out that
+commercial use can depend on their plan.
 
 - Match the tempo to anything rhythmic on screen: pulses every 0.62 s are 97 BPM.
 - Offer two or three directions that fit the video's look. For each, give a style line and a structure (intro, build,

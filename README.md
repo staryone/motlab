@@ -36,6 +36,7 @@ The ad above (19 seconds, 7 scenes) was made with motlab and its skill, reviewed
 - Animation can sit inside real footage. `track.py` follows points, flat surfaces and the camera, Blender solves a moving camera for three.js, `motlab matte` finds an object in every frame so animation passes behind it, and `comp.js` matches the shot's light and grain.
 - Scene pages get a camera with keys, shake and parallax, depth layers cut from a photo, and sprite sheets and sprite stacks.
 - Sound effects are checked before they go in (`motlab sfx`), set over the music at each moment and mastered with it (`mix.py`), verified for ITU-R BS.1770 LUFS loudness, true peaks, mono collapse, loop seams and voice masking (`motlab audio-check`), or generated offline in 4-layer physical kits (`synth_sfx.py`).
+- Without sound files of your own or a paid service, the agent finds CC0 and CC BY sound effects (Openverse) and CC BY music (Kevin MacLeod, incompetech.com) and keeps their credit lines (`get_sfx.py`).
 - Scenes can be timed to a music track (`beats.py` finds tempo, beats, bars, phrases and sections, or edits track length along bar lines; `synth_music.py` writes offline 4-voice underscores), and the viewer shows the beats on the timeline.
 - A long talking-head take is cut at its pauses and split into scenes, with captions from a transcript.
 - Frames are encoded with WebCodecs inside the page and never leave Chrome as images. On a GPU that made motlab 2 to 4 times as fast as Remotion and HyperFrames on the [benchmark scene](#speed).
