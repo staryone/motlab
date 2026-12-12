@@ -81,7 +81,7 @@ async function measure({ fps, step, sceneStart }) {
         let t = tracks.get(`${id}|${nth}`);
         if (!t) { if (tracks.size >= 800) continue; tracks.set(`${id}|${nth}`, t = { kind: c.kind, key: c.key, f: [], x: [], y: [], s: [], on: [], px: [] }); }
         t.f.push(frames.length - 1); t.x.push((c.x0 + c.x1) / 2 / W); t.y.push((c.y0 + c.y1) / 2 / H); t.s.push(Math.hypot(c.x1 - c.x0, c.y1 - c.y0));
-        t.on.push(c.alpha > 0.25 && c.x1 > 0 && c.y1 > 0 && c.x0 < W && c.y0 < H); t.px.push(c.px);   // a dimmed line can still be read
+        t.on.push(c.alpha > 0.25 && c.x1 > 0 && c.y1 > 0 && c.x0 < W && c.y0 < H); t.px.push(c.px);   // seen: a dimmed line can still be read
       }
     }
   } finally { Object.assign(C, orig); }
@@ -117,12 +117,13 @@ export function judge({ W, H, fps, frames, tracks }, rules = RULES) {
   // moves of the texts and pictures the page draws: at an even speed, or stopping while still fast
   const px1920 = 1920 / Math.max(W, H), even = [], dead = [];   // { f, what }
   for (const t of tracks) {
-    // each run of frames in a row where it is drawn the same size: a picture cropped differently, or drawn whole once a
-    // reveal is over, jumps in place without moving
-    const same = i => !t.s || Math.abs(t.s[i] - t.s[i - 1]) <= 0.2 * Math.max(t.s[i], t.s[i - 1]);
+    // each run of frames in a row where it can be seen, at the same size: a picture cropped differently, or drawn whole
+    // once a reveal is over, jumps in place without moving, and a move nobody sees (faded out, off the canvas) is none
+    const same = i => !t.s || Math.abs(t.s[i] - t.s[i - 1]) <= 0.2 * Math.max(t.s[i], t.s[i - 1]), seen = i => !t.on || t.on[i];
     for (let a = 0; a < t.f.length;) {
+      if (!seen(a)) { a++; continue; }
       let b = a + 1;
-      while (b < t.f.length && t.f[b] === t.f[b - 1] + 1 && same(b)) b++;
+      while (b < t.f.length && t.f[b] === t.f[b - 1] + 1 && same(b) && seen(b)) b++;
       const v = [];   // speed into each frame of the run, in px a second of a 1920 frame
       for (let i = a + 1; i < b; i++) v.push(Math.hypot((t.x[i] - t.x[i - 1]) * W, (t.y[i] - t.y[i - 1]) * H) * px1920 * fps);
       for (let i = 0; i < v.length;) {

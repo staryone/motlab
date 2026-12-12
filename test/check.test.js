@@ -45,6 +45,10 @@ test('moves at an even speed, eased, and stopping dead', () => {
   const panel = ['A', 'B', 'C'].map(k => track(k, all, move(p => p ** 3)));
   assert.deepEqual(texts(scene(frames, panel)), ['"A" and 2 more stop dead together, still fast on their last frame']);
   assert.deepEqual(texts(scene(frames, [track('pic.png 64x64', all, move(p => p ** 3), { kind: 'image', px: 0 })])), ['a picture stops dead, still fast on its last frame']);
+  // a move nobody sees, drawn faded out or off the canvas, is none
+  const hidden = track('Box', all, move(p => p ** 3));
+  hidden.on = hidden.on.map(() => false);
+  assert.deepEqual(texts(scene(frames, [hidden])), []);
   // a picture revealed through a widening crop, then drawn whole: its box jumps in size, and that is not a stop
   const reveal = track('logo.png 900x300', all, f => f < 15 ? 0.1 + 0.02 * f : 0.5, { kind: 'image', px: 0, size: f => f < 15 ? 0.05 + 0.02 * f : 0.6 });
   assert.deepEqual(texts(scene(frames, [reveal])), []);
