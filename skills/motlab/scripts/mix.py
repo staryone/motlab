@@ -110,7 +110,8 @@ LAUNCH_HEARD = {
 }
 LAUNCH = {r: round(10 * np.log10(10 ** (v / 10) - 1), 1) for r, v in LAUNCH_HEARD.items()}
 # music-led: the music carries the film and the effects sit inside it, soft; only a hit or a sting at the payoff
-# comes out over it. Starting points, to be set by a listening test.
+# comes out over it. Picked in a blind test on a 16 s demo ad (2026-12-13) over the launch levels and over all of
+# these 4 dB softer.
 INSIDE = {
     'hit': 3.0, 'sting': 3.0, 'sub': 2.0, 'riser': 2.0, 'whoosh': -4.0, 'swish': -5.0, 'notify': -2.0, 'pop': -3.0,
     'tap': -3.0, 'ui': -3.0, 'click': -4.0, 'key': -6.0, 'tick': -6.0, 'hover': -12.0,
@@ -122,6 +123,7 @@ OVER_MUSIC_BY_CONTEXT = {
 OVER_MUSIC = OVER_MUSIC_BY_CONTEXT['balanced']
 # How far a voice stands over the music while it speaks. audio-direction.md puts the voice at -16 LUFS and the music
 # under it at -22 to -28 LUFS, 6 to 12 dB; --duck lowers the music (and the effects) until the voice is this far over.
+# In the same blind test 10 dB was picked over 14 dB and over a fixed 9 dB duck without hold.
 VOICE_LEAD = 10.0
 BED_FLOOR = -60.0   # LUFS: quieter music than this is silence, and the cue keeps its role level
 

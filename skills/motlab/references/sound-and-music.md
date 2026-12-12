@@ -86,8 +86,10 @@ beat) or `"beat": 12` (the twelfth beat of the track). A bed can end on `"to_bar
   it, its own loudest 50 ms that many dB from the music. With `music-led` (and `balanced`) the effects sit inside the
   music, soft: `tap` -3, `click` -4, `whoosh` -4, `tick` -6, and only `hit` and `sting` (+3) and `sub` and `riser`
   (+2) come out over it. `voice-led` is 3 dB softer again. `--context launch` puts them over the music as punchy
-  launch films do (`hit` +6.6, `whoosh` +7.8, `click` +5.4, `tick` 0; from medians in earshot's launch kit). These
-  are starting points for a listening test, not measured on professional mixes. `"over": -6` changes one cue
+  launch films do (`hit` +6.6, `whoosh` +7.8, `click` +5.4, `tick` 0; from medians in earshot's launch kit). In a
+  blind test on a 16 s demo ad (2026-12-13) one listener picked the `music-led` levels over the launch levels and
+  over all of them 4 dB softer; that is one ear on one ad, not a measurement of professional mixes. `"over": -6`
+  changes one cue
   (negative is under the music), and `"db"` still sets a fixed level. A short sound over very loud music is held at
   -1 dBFS and printed as such.
 - The anchor is the point of the sound placed on the beat: struck sounds on the moment they become audible (past any
@@ -118,7 +120,7 @@ python3 scripts/mix.py cues.json "<video>/audio/master.wav" --lib sounds/ --even
 `--beats` also gives where the music starts and is read from, as in `project.json`; `--music-volume` is its `volume`.
 With `--voice <video>/audio/voice.wav` (the voice as it plays in the video, from 0 s), the voice comes first: the music
 and the effects go down until the voice stands 10 dB over the music, at least 4 and at most 18 dB (`--duck 6` sets
-it). They start down 0.12 s before a word, stay down through pauses under 0.45 s so the music does not pump between
+it; in the same blind test 10 dB was picked over 14 dB and over the old fixed 9 dB duck). They start down 0.12 s before a word, stay down through pauses under 0.45 s so the music does not pump between
 words, and come back up over 0.6 s. `--voice-carve` also dips 2.4 kHz, and the printout says how far the voice sits
 over the music. `--full-mix --lufs -14` masters it with a true-peak limiter at -1 dBTP.
 
