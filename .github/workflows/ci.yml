@@ -1,5 +1,6 @@
-# Runs the tests, the end-to-end renders among them, on Linux, Windows and macOS with the runner's own Chrome. The
-# Linux and Windows runners have no GPU, so Chrome draws in software and encodes with its software H.264 encoder.
+# Runs the tests, the end-to-end renders among them, on Linux, Windows and macOS: with the runner's own Chrome on Linux
+# and Windows, and Chrome for Testing on macOS (see its step). The Linux and Windows runners have no GPU, so Chrome
+# draws in software and encodes with its software H.264 encoder.
 name: CI
 
 on:
@@ -38,6 +39,16 @@ jobs:
       - name: ffmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install ffmpeg
+      # The macOS runner's own Chrome can update itself while the tests run. The --only test failed twice on 2026-12-12
+      # in a way only a changed Chrome explains: its second render timed the encoders again (their cache is per Chrome
+      # version) and did not find the first render's part (its key holds the Chrome file's size and time), with the
+      # codec, the page and motlab unchanged. Chrome for Testing does not update itself.
+      - name: Chrome for Testing (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          chrome="$(npx --yes @puppeteer/browsers@3.3.2 install chrome@stable --path "$RUNNER_TEMP/chrome" --format '{{path}}' | tail -n 1)"
+          "$chrome" --version
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
       # the runner's own Python on macOS is Homebrew's, which refuses pip install (PEP 668)
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os == 'macOS'
