@@ -1,35 +1,24 @@
-"""Place sound effects from a local library on an animation's beats, write one WAV and report how well they sync.
+"""Place, shape, duck, spatialize and master SFX & beds onto an animation's events and music beats.
 
     python3 mix.py cues.json <out.wav> --lib <folder> [--lib <folder> ...] [--events events.json] [--len 20.2]
-                   [--gain 0] [--quant 12] [--voice voice.wav [--duck 9]] [--beats beats.json]
+                   [--gain 0] [--quant 12] [--voice voice.wav [--duck 9] [--voice-carve]] [--beats beats.json]
+                   [--context balanced|music-led|voice-led|sfx-only|legacy] [--vary] [--room 0]
+                   [--lufs -20] [--tp -1.0] [--check]
 
---events   the page's window.EVENTS as JSON ([{name, t}], from `motlab events page.html events.json`). Cues that name
-           an event move with it when the animation is re-timed.
---len      length of the mix in seconds (default: the event called "end", else 20).
---quant N  round event times up to the next 1/N s, for posterised animation that shows N poses a second: the sound
-           lands on the pose where the change first shows.
---voice    the voiceover as it plays in the video, from 0 s. Effects are lowered by --duck dB while it speaks.
---beats    the music's beats.json from beats.py, so cues can name a bar and a beat of the music.
+--events      page's window.EVENTS JSON ([{name, t, dur?, ease?, pan?, dist?, intensity?}]).
+--len         length of the mix in seconds (default: the event called "end", else 20).
+--quant N     round event times up to the next 1/N s, for posterised animation that shows N poses a second.
+--voice       voiceover file from 0 s. Cues lower by --duck dB (plus optional --voice-carve 2.4 kHz dip).
+--beats       beats.json from beats.py, so cues can address "bar" and "beat".
+--context     restraint & role-level preset (default: balanced; music-led keeps SFX unobtrusive).
+--vary        apply subtle deterministic anti-machine-gun pitch/gain micro-variation on repeated files.
+--room X      send Mix amount (e.g. 0.12) into a light dark shared space (sub kept dry; default 0 dry).
+--lufs L      normalize final output to integrated LUFS target (e.g. -20 for SFX stem, -14 full web mix).
+--tp C        Hamalainen 4x FFT true-peak ceiling in dBTP (default -1.0).
 
-cues.json is a list. A one-shot cue:
-    {"event": "card.open" or "at": 3.15 or "bar": 5, "offset": 0, "file": "part of a file name", "pick": 0,
-     "role": "click", "db": -14, "align": "auto", "pitch": 1.0, "lp": 6000, "hp": 200, "dur": 2.0, "pan": 0}
-  bar     with --beats: the first beat of this bar of the music, from 1; with "beat": 2, its second beat. "beat"
-          alone counts the beats from the first one, from 1.
-  file    the first library file (or the pick-th) whose name contains this text, ignoring case
-  role    hit, tap, click, ui, pop, key, tick, whoosh, riser or ambience: sets the level and where the sound sits
-          on the beat. "db" (peak level in dBFS, before --gain) and "align" override it.
-  align   which point of the sound lands on the beat: start (where it becomes audible), arrive (where it first
-          gets within 3 dB of its peak), peak, or end (where its tail drops away). auto uses the role's point, or
-          without a role measures the sound: start when it peaks within 60 ms, arrive when it is nearly full well
-          before its peak, peak otherwise.
-  pitch   playback speed (1.2 is higher and shorter). lp / hp: low-pass and high-pass in Hz. dur: cut to this
-          many seconds with a short fade. pan: -1 left to 1 right.
-A bed, looped if the file is shorter than the span:
-    {"type": "bed", "file": ..., "event"/"at"/"bar": start, "to_event"/"to"/"to_bar": end, "db": -26, "from": 0,
-     "fade_in": 0.5, "fade_out": 1.0, "lp", "hp", "env": [["event name or seconds", dB], ...]}
-  from    where to start reading the file, in seconds. env: level changes over time, relative to db.
-  fades   shortened in proportion when they do not fit, so the bed still reaches its level.
+cues.json accepts:
+  One-shot: {"event"|"at"|"bar", "file"|"files":[...], "role", "db", "align", "pitch", "lp", "hp", "pan", "dist", "vary"}
+  Bed:      {"type":"bed", "file", "event"|"at"|"bar", "to_event"|"to"|"to_bar", "db", "from", "fade_in", "fade_out", "lp", "hp", "env"}
 """
 import argparse
 import json
@@ -40,20 +29,71 @@ import sys
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-RATE = 48000
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from audio_dsp import (
+    RATE,
+    biquad_peaking,
+    db_to_amp,
+    limit_true_peak,
+    measure_loudness,
+    normalize_lufs,
+    read_audio,
+    room_reverb,
+    true_peak_dbtp,
+    voice_carve_duck,
+    write_wav,
+)
+
 AUDIO = ('.wav', '.aif', '.aiff', '.mp3', '.flac', '.ogg', '.opus', '.m4a')
 
-# Role -> (peak level in dBFS, the point that lands on the beat). The levels follow the Clipwing real-sfx skill
-# (https://clipwing.pro/skills/real-sfx). Struck sounds start on the beat so they never come before the motion; a
-# whoosh peaks on it, in the middle of the move; a riser ends on it, on the reveal.
-ROLES = {
-    'hit': (-4, 'start'), 'tap': (-14, 'start'), 'click': (-14, 'start'), 'ui': (-14, 'start'),
-    'pop': (-14, 'start'), 'key': (-14, 'start'), 'tick': (-14, 'start'),
-    'whoosh': (-9, 'peak'), 'riser': (-12, 'end'), 'ambience': (-24, 'start'),
+# Context-aware role targets (dBFS peak or brief-LUFS scaled). Legacy preserves pre-1.1 defaults.
+ROLES_BY_CONTEXT = {
+    'legacy': {
+        'hit': (-4, 'start'), 'tap': (-14, 'start'), 'click': (-14, 'start'), 'ui': (-14, 'start'),
+        'pop': (-14, 'start'), 'key': (-14, 'start'), 'tick': (-14, 'start'), 'swish': (-14, 'peak'),
+        'whoosh': (-9, 'peak'), 'riser': (-12, 'end'), 'sub': (-6, 'start'), 'sting': (-6, 'start'),
+        'notify': (-14, 'start'), 'hover': (-22, 'start'), 'ambience': (-24, 'start'),
+    },
+    'balanced': {
+        'hit': (-8, 'start'), 'sting': (-9, 'start'), 'sub': (-12, 'start'), 'riser': (-15, 'end'),
+        'whoosh': (-16, 'peak'), 'swish': (-19, 'peak'), 'notify': (-18, 'start'), 'pop': (-20, 'start'),
+        'tap': (-21, 'start'), 'ui': (-21, 'start'), 'click': (-22, 'start'), 'key': (-24, 'start'),
+        'tick': (-24, 'start'), 'hover': (-30, 'start'), 'ambience': (-30, 'start'),
+    },
+    'music-led': {
+        'hit': (-7, 'start'), 'sting': (-8, 'start'), 'sub': (-10, 'start'), 'riser': (-15, 'end'),
+        'whoosh': (-17, 'peak'), 'swish': (-20, 'peak'), 'notify': (-19, 'start'), 'pop': (-21, 'start'),
+        'tap': (-22, 'start'), 'ui': (-22, 'start'), 'click': (-23, 'start'), 'key': (-25, 'start'),
+        'tick': (-25, 'start'), 'hover': (-31, 'start'), 'ambience': (-32, 'start'),
+    },
+    'voice-led': {
+        'hit': (-10, 'start'), 'sting': (-11, 'start'), 'sub': (-14, 'start'), 'riser': (-17, 'end'),
+        'whoosh': (-19, 'peak'), 'swish': (-22, 'peak'), 'notify': (-21, 'start'), 'pop': (-23, 'start'),
+        'tap': (-24, 'start'), 'ui': (-24, 'start'), 'click': (-25, 'start'), 'key': (-27, 'start'),
+        'tick': (-27, 'start'), 'hover': (-33, 'start'), 'ambience': (-33, 'start'),
+    },
+    'sfx-only': {
+        'hit': (-5, 'start'), 'sting': (-6, 'start'), 'sub': (-8, 'start'), 'riser': (-12, 'end'),
+        'whoosh': (-12, 'peak'), 'swish': (-15, 'peak'), 'notify': (-15, 'start'), 'pop': (-16, 'start'),
+        'tap': (-17, 'start'), 'ui': (-17, 'start'), 'click': (-18, 'start'), 'key': (-20, 'start'),
+        'tick': (-20, 'start'), 'hover': (-27, 'start'), 'ambience': (-28, 'start'),
+    },
 }
-# Closest spacing in ms between two cues of one role before they blur together, from earshot's launch kit.
+ROLES = ROLES_BY_CONTEXT['legacy']  # backward-compatible alias
+
+# Sub-bass cleanup floor for light/high-frequency SFX roles when cue omits explicit "hp"
+DEFAULT_ROLE_HP = {
+    'click': 180.0, 'tick': 200.0, 'key': 350.0, 'hover': 250.0,
+    'swish': 220.0, 'ui': 140.0, 'notify': 150.0, 'ambience': 110.0, 'riser': 130.0,
+}
+
+# Closest spacing in ms between cues of one role before blurring together
 CLOSEST = {'tick': 66, 'key': 87, 'pop': 114}
-CEILING = -1.0   # dBFS peak of the finished mix
+CEILING = -1.0   # dBTP ceiling of finished mix
+EASE_PEAK = {'ease-out': 0.25, 'out': 0.25, 'ease-in-out': 0.50, 'in-out': 0.50, 'ease-in': 0.75, 'in': 0.75}
 
 
 def db(x):
@@ -64,20 +104,25 @@ def fail(msg):
     sys.exit(f'mix.py: {msg}')
 
 
-# ---- reading and shaping sounds -----------------------------------------------------------------------------------
-
 def decode(path):
-    pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '2', '-ar', str(RATE), '-f', 'f32le', '-'],
-                         capture_output=True, check=True).stdout
-    return np.frombuffer(pcm, np.float32).reshape(-1, 2).astype(np.float64)
+    return read_audio(path, sr=RATE, stereo=True)
 
 
 def library(folders):
     found = []
+    meta_by_file = {}
     for folder in folders:
         for root, _, names in os.walk(folder):
+            if 'sounds.json' in names:
+                try:
+                    data = json.load(open(os.path.join(root, 'sounds.json'), encoding='utf8'))
+                    for entry in data.get('sounds', []):
+                        fp = os.path.normpath(os.path.join(root, entry.get('file', '')))
+                        meta_by_file[fp] = entry
+                except Exception:
+                    pass
             found += [os.path.join(root, n) for n in names if n.lower().endswith(AUDIO) and not n.startswith('._')]
-    return sorted(found)
+    return sorted(found), meta_by_file
 
 
 def pick_file(files, text, index=0):
@@ -95,17 +140,16 @@ def speed(x, factor):
 
 
 def filtered(x, hz, kind):
+    hz = float(np.clip(hz, 15.0, RATE * 0.45))
     return sosfilt(butter(2, hz / (RATE / 2), kind, output='sos'), x, axis=0)
 
 
 def envelope(x):
-    """Peak level across both channels, smoothed over 10 ms."""
     width = int(0.01 * RATE)
     return np.convolve(np.abs(x).max(axis=1), np.ones(width) / width, mode='same')
 
 
 def landmarks(x):
-    """Sample positions of a sound's start (-22 dB of its peak), arrival (-3 dB), peak and end (-26 dB)."""
     e = envelope(x)
     top = e.max() or 1.0
     above = lambda level: np.flatnonzero(e > top * level)
@@ -127,8 +171,6 @@ def guess_align(marks):
 
 
 def ducking(voice, length, depth, attack=0.03, release=0.25):
-    """A gain curve that is 1 while the voice is silent and -depth dB while it speaks, plus the speaking mask
-    (one value per 10 ms)."""
     hop = RATE // 100
     level = np.abs(voice).max(axis=1)
     blocks = len(level) // hop
@@ -146,8 +188,6 @@ def ducking(voice, length, depth, attack=0.03, release=0.25):
     return np.interp(np.arange(length), np.arange(blocks) * hop, gain, right=1.0), speaking
 
 
-# ---- the mix ------------------------------------------------------------------------------------------------------
-
 class Timeline:
     def __init__(self, events, quant, music=None):
         self.events = events
@@ -155,7 +195,6 @@ class Timeline:
         self.music = music
 
     def on_music(self, bar, beat):
-        """The video time of a bar (from 1) and a beat in it (from 1), or of the beat-th beat when bar is None."""
         if not self.music:
             fail('a cue with "bar" or "beat" needs --beats beats.json')
         beats = self.music['beats']
@@ -170,17 +209,29 @@ class Timeline:
     def snap(self, t):
         return np.ceil(t * self.quant - 1e-6) / self.quant if self.quant else t
 
-    def event(self, name):
+    def event_meta(self, name):
         if name not in self.events:
             fail(f'unknown event "{name}"')
-        return self.snap(self.events[name])
+        val = self.events[name]
+        return val if isinstance(val, dict) else {'name': name, 't': float(val)}
+
+    def event(self, name):
+        return self.snap(self.event_meta(name)['t'])
 
     def time(self, value):
         return self.event(value) if isinstance(value, str) else float(value)
 
     def cue_time(self, cue, name_key='event', time_key='at'):
         if name_key in cue:
-            base = self.event(cue[name_key])
+            meta = self.event_meta(cue[name_key])
+            base = self.snap(meta['t'])
+            # Move-peak auto sync along visual ease curve when whoosh/swish cites event with dur+ease and aligns at peak
+            role = cue.get('role')
+            if role in ('whoosh', 'swish') and 'offset' not in cue and cue.get('align', 'auto') in ('auto', 'peak'):
+                dur_ev = float(meta.get('dur', 0.0) or 0.0)
+                ease = meta.get('ease')
+                if dur_ev > 0.05 and ease in EASE_PEAK:
+                    base += dur_ev * EASE_PEAK[ease]
         elif 'bar' in cue or 'beat' in cue:
             base = self.on_music(cue.get('bar'), cue.get('beat'))
         else:
@@ -234,7 +285,7 @@ def add_bed(out, cue, sound, level, when, length):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog='mix.py', description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cues')
     ap.add_argument('out')
     ap.add_argument('--lib', action='append', required=True)
@@ -244,33 +295,73 @@ def main():
     ap.add_argument('--quant', type=float, default=0.0)
     ap.add_argument('--voice')
     ap.add_argument('--duck', type=float, default=9.0)
+    ap.add_argument('--voice-carve', action='store_true', help='Also apply gentle 2.4 kHz presence dip under speech')
     ap.add_argument('--beats')
+    ap.add_argument('--context', default='balanced', choices=list(ROLES_BY_CONTEXT.keys()), help='Level & restraint profile')
+    ap.add_argument('--vary', action='store_true', help='Auto micro-vary repeated identical SFX takes')
+    ap.add_argument('--room', type=float, default=0.0, help='Shared dark room send mix (0..0.3, sub kept dry)')
+    ap.add_argument('--lufs', type=float, default=None, help='Master output to integrated LUFS target (e.g. -20 or -14)')
+    ap.add_argument('--tp', type=float, default=CEILING, help='4x True Peak ceiling in dBTP (default -1.0)')
     opt = ap.parse_args()
 
-    files = library(opt.lib)
-    events = {e['name']: e['t'] for e in json.load(open(opt.events, encoding='utf8'))} if opt.events else {}
+    role_table = ROLES_BY_CONTEXT[opt.context]
+    files, meta_by_file = library(opt.lib)
+    raw_events = json.load(open(opt.events, encoding='utf8')) if opt.events else []
+    events = {e['name']: e for e in raw_events}
     when = Timeline(events, opt.quant, json.load(open(opt.beats, encoding='utf8')) if opt.beats else None)
-    length = opt.len or events.get('end') or 20.0
+    length = opt.len or (events['end']['t'] if 'end' in events else None) or 20.0
     total = int(length * RATE)
     out = np.zeros((total + 4 * RATE, 2))
     decoded, placed, outside = {}, [], []
+    last_rr = {}
+    seen_counts = {}
+    rng = np.random.default_rng(42)
 
     for cue in json.load(open(opt.cues, encoding='utf8')):
         role = cue.get('role')
-        if role is not None and role not in ROLES:
-            fail(f'unknown role "{role}"; use one of {", ".join(ROLES)}')
-        level = cue.get('db', ROLES[role][0] if role else None)
+        if role is not None and role not in role_table:
+            fail(f'unknown role "{role}"; use one of {", ".join(role_table)}')
+        level = cue.get('db', role_table[role][0] if role else None)
         if level is None:
             fail(f'cue {json.dumps(cue)} needs "db" or "role"')
-        path = pick_file(files, cue['file'], cue.get('pick', 0))
+
+        # Round-robin variants ("files": [...]) preventing immediate consecutive duplicate
+        if 'files' in cue and isinstance(cue['files'], list) and cue['files']:
+            pool = [pick_file(files, pat, 0) for pat in cue['files']]
+            rr_key = '|'.join(cue['files'])
+            prev_i = last_rr.get(rr_key, -1)
+            next_i = (prev_i + 1) % len(pool)
+            last_rr[rr_key] = next_i
+            path = pool[next_i]
+        else:
+            path = pick_file(files, cue['file'], cue.get('pick', 0))
+
         if path not in decoded:
             raw = decode(path)
             decoded[path] = raw / (np.abs(raw).max() + 1e-9)
-        sound = speed(decoded[path], cue.get('pitch', 1.0))
-        if cue.get('lp'):
-            sound = filtered(sound, cue['lp'], 'lowpass')
-        if cue.get('hp'):
-            sound = filtered(sound, cue['hp'], 'highpass')
+
+        seen_counts[path] = seen_counts.get(path, 0) + 1
+        do_vary = bool(cue.get('vary', opt.vary))
+        pitch = float(cue.get('pitch', 1.0))
+        gain_jit = 0.0
+        if do_vary and seen_counts[path] > 1:
+            pitch *= float(2.0 ** (rng.uniform(-0.45, 0.45) / 12.0))
+            gain_jit = float(rng.uniform(-0.9, 0.9))
+
+        sound = speed(decoded[path], pitch)
+        ev_meta = when.event_meta(cue['event']) if 'event' in cue else {}
+
+        # Low-pass: cue explicit override OR gentle distance air absorption from event `dist` (0..1)
+        lp_hz = cue.get('lp')
+        dist = float(cue.get('dist', ev_meta.get('dist', 0.0)) or 0.0)
+        if not lp_hz and dist > 0.1:
+            lp_hz = 16000.0 - 11500.0 * min(1.0, dist)
+        if lp_hz:
+            sound = filtered(sound, lp_hz, 'lowpass')
+
+        hp_hz = cue.get('hp') or (DEFAULT_ROLE_HP.get(role) if opt.context != 'legacy' else None)
+        if hp_hz:
+            sound = filtered(sound, hp_hz, 'highpass')
 
         if cue.get('type') == 'bed':
             add_bed(out, dict(cue, file=path), sound, level, when, length)
@@ -280,23 +371,33 @@ def main():
             sound = sound[:int(cue['dur'] * RATE)].copy()
             fade = min(len(sound), int(0.08 * RATE))
             sound[len(sound) - fade:] *= np.linspace(1, 0, fade)[:, None]
-        pan = cue.get('pan', 0)
-        sound = sound * db(level) * np.sqrt(2) * np.array([np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)])
 
+        pan = float(cue.get('pan', ev_meta.get('pan', 0.0)) or 0.0)
+        pan = float(np.clip(pan, -0.85, 0.85))
+        sound = sound * db(level + gain_jit) * np.sqrt(2) * np.array([np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)])
+        if dist > 0.15 and opt.room > 0:
+            sound = room_reverb(sound, mix=min(0.35, opt.room * (1.0 + 1.2 * dist)))
+
+        # Sync anchor: prefer measured sounds.json landmark when present, else signal landmarks
         align = cue.get('align', 'auto')
         chosen = align == 'auto'
+        s_meta = meta_by_file.get(os.path.normpath(path))
         marks = landmarks(sound)
-        if chosen:
-            align = ROLES[role][1] if role else guess_align(marks)
-        if align not in marks:
-            fail(f'unknown align "{align}"; use auto, start, arrive, peak or end')
-        anchor = marks[align]
+        if chosen and s_meta and 'sync' in s_meta and pitch == 1.0:
+            anchor = int(round(float(s_meta['sync']['at']) * RATE))
+            align = s_meta['sync'].get('meets', 'start')
+        else:
+            if chosen:
+                align = role_table[role][1] if role else guess_align(marks)
+            if align not in marks:
+                fail(f'unknown align "{align}"; use auto, start, arrive, peak or end')
+            anchor = marks[align]
 
         beat = when.cue_time(cue)
         if not 0 <= beat < length:
             outside.append((beat, label(cue), os.path.basename(path)))
         first = int(beat * RATE) - anchor
-        if first < 0:   # the sound would start before 0 s: drop its head so the anchor still lands on the beat
+        if first < 0:
             sound, anchor, first = sound[-first:], anchor + first, 0
         fit = max(0, min(len(sound), len(out) - first))
         out[first:first + fit] += sound[:fit]
@@ -304,18 +405,27 @@ def main():
                        'role': role, 'db': level, 'actual': (first + anchor) / RATE})
 
     out = out[:total] * db(opt.gain)
+    if opt.room > 0 and opt.context != 'legacy':
+        out = room_reverb(out, mix=min(0.25, opt.room))
+
     speaking = None
     if opt.voice:
-        gain, speaking = ducking(decode(opt.voice), total, opt.duck)
+        v_arr = decode(opt.voice)
+        gain, speaking = ducking(v_arr, total, opt.duck)
         out *= gain[:, None]
-    tail = min(total, int(0.6 * RATE))
-    out[total - tail:] *= np.linspace(1, 0, tail)[:, None]
-    peak = np.abs(out).max()
-    if peak > db(CEILING):
-        out *= db(CEILING) / peak
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', '-',
-                    '-c:a', 'pcm_s24le', opt.out], input=out.astype(np.float32).tobytes(), check=True)
+        if opt.voice_carve:
+            out = voice_carve_duck(out, v_arr, sr=RATE, broadband_db=0.0, dip_db=-3.5)
 
+    tail = min(total, int(0.6 * RATE))
+    if tail > 0:
+        out[total - tail:] *= np.linspace(1, 0, tail)[:, None]
+
+    if opt.lufs is not None:
+        out = normalize_lufs(out, sr=RATE, target_lufs=opt.lufs, ceiling_db=opt.tp)
+    else:
+        out = limit_true_peak(out, sr=RATE, ceiling_db=opt.tp)
+
+    write_wav(opt.out, out, sr=RATE, bits=24)
     report(placed, outside, out, length, speaking, opt)
 
 
@@ -326,22 +436,27 @@ def report(placed, outside, out, length, speaking, opt):
         off = (p['actual'] - p['t']) * 1000
         worst = max(worst, abs(off))
         print(f"{p['t']:6.3f}s  {p['event'][:14]:14s} {p['align'] + ('*' if p['auto'] else ''):7s} {off:+6.1f} ms  {p['name'][:58]}")
+
     peak = 20 * np.log10(np.abs(out).max() + 1e-9)
-    print(f'sync: {len(placed)} cues, worst offset {worst:.1f} ms (one frame at 24 fps is 41.7 ms), '
-          f'peak {peak:.1f} dBFS (* = align chosen automatically)')
+    tp = true_peak_dbtp(out)
+    loud = measure_loudness(out, sr=RATE)
+    print(f'sync: {len(placed)} cues, worst offset {worst:.1f} ms (1 frame @ 24fps = 41.7 ms), '
+          f"peak {peak:.1f} dBFS, {tp:.1f} dBTP, {loud['integrated_lufs']:.1f} LUFS, LRA {loud['loudness_range_lu']:.1f} LU (* = auto align)")
     if speaking is not None:
         print(f'voice: effects lowered {opt.duck:g} dB while it speaks ({speaking.mean() * 100:.0f}% of the voice file)')
 
     for t, event, name in outside:
         print(f'WARNING: cue at {t:.3f} s ({event or "at"}, {name[:40]}) is outside 0-{length:.3f} s, so it is cut or silent')
+
     start = 0
-    for n in range(1, len(placed) + 1):   # one recording five or more times in a row sounds mechanical
+    for n in range(1, len(placed) + 1):
         if n < len(placed) and placed[n]['name'] == placed[start]['name']:
             continue
-        if n - start >= 5 and placed[start]['role'] not in ('tick', 'key'):
+        if n - start >= (3 if opt.vary else 4) and placed[start]['role'] not in ('tick', 'key'):
             print(f"WARNING: {placed[start]['name'][:40]} plays {n - start} times in a row from {placed[start]['t']:.2f} s; "
-                  'vary the file or its pitch')
+                  'use "files":[...] or --vary to avoid machine-gunning')
         start = n
+
     for role, gap in CLOSEST.items():
         times = [p['t'] for p in placed if p['role'] == role]
         close = [(a, b) for a, b in zip(times, times[1:]) if (b - a) * 1000 < gap]
@@ -350,20 +465,30 @@ def report(placed, outside, out, length, speaking, opt):
             print(f'WARNING: {len(close)} pairs of {role} cues are closer than {gap} ms and blur together '
                   f'(first at {a:.3f} s, {(b - a) * 1000:.0f} ms apart)')
 
+    # Restraint & over-spotting guards against AI swoosh/click bloat
+    if length >= 3.0 and opt.context == 'music-led':
+        non_key = [p for p in placed if p['role'] not in ('click', 'key', 'tick', 'hover', 'ambience')]
+        rate_10s = len(non_key) * (10.0 / length)
+        if rate_10s > 2.5:
+            print(f'WARNING [restraint]: {len(non_key)} prominent cues in {length:.1f} s ({rate_10s:.1f}/10 s) for a music-led mix; '
+                  'pro launch films average 0.2-1.3/10 s — remove routine whooshes/hits and let music carry minor cuts')
+        whooshes = [p for p in placed if p['role'] == 'whoosh']
+        if len(whooshes) >= 4 and len(whooshes) / length > 0.35:
+            print(f'WARNING [whoosh fatigue]: {len(whooshes)} whooshes in {length:.1f} s; reserve whooshes for major screen transitions')
+
     if not placed:
         return
-    # Numbers cannot judge taste, so name the few moments most worth listening to.
     times = np.array([p['t'] for p in placed])
     moments = [(placed[0]['t'], 'the first sound')]
-    loud = max(placed, key=lambda p: p['db'])
-    moments.append((loud['t'], f"the loudest cue ({loud['name'][:30]}, {loud['db']:+.0f} dB)"))
+    loud_cue = max(placed, key=lambda p: p['db'])
+    moments.append((loud_cue['t'], f"the loudest cue ({loud_cue['name'][:30]}, {loud_cue['db']:+.0f} dB)"))
     per_second = [((times >= t) & (times < t + 1)).sum() for t in times]
     busy = int(np.argmax(per_second))
     moments.append((times[busy], f'the busiest second ({per_second[busy]} cues)'))
     edges = np.concatenate([[0.0], times, [length]])
     gap = int(np.argmax(np.diff(edges)))
-    if edges[gap + 1] - edges[gap] > 2.5:
-        moments.append((edges[gap], f'{edges[gap + 1] - edges[gap]:.1f} s with no sound (finished SFX reels rarely leave more than 2.5 s)'))
+    if edges[gap + 1] - edges[gap] > 2.5 and opt.context == 'sfx-only':
+        moments.append((edges[gap], f'{edges[gap + 1] - edges[gap]:.1f} s with no sound (SFX-only cuts rarely leave > 2.5 s)'))
     if speaking is not None:
         over = [p for p in placed if speaking[min(len(speaking) - 1, int(p['t'] * 100))]]
         if over:

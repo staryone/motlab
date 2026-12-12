@@ -16,6 +16,7 @@ motlab check  <page.html|project>                 how each scene moves, frame by
 motlab depth  <image> [<image> ...] [--cpu]       a depth map of each photo or frame, for parallax layers
 motlab matte  <clip> --click x,y [...]            which pixels are one object in every frame of a clip
 motlab sfx    <sound|folder> ... --want "..."     whether each sound is the one asked for, best first
+motlab audio-check <sound|folder|project> [...]   BS.1770 LUFS, true peak, integrity flags, restraint audit & HTML audition
 motlab styles [families|browse|search|show|pick|compose|stats]  browse, search, auto-pick and combine animation styles
 motlab help                                       this list and the engine folder (also motlab --help or -h)
 motlab version                                    the installed version, such as 0.4.0 (also motlab --version or -v)
@@ -156,6 +157,18 @@ and is a larger download. Asking for a coin against all 99 clips through the com
 nothing else, with three wrong sounds unsure, in 50 s on the CPU of a cloud Linux machine, with the model already
 downloaded. In 80 clips taken without the one-kind filter, most dog barks were rejected: they were field recordings with
 traffic or wind chimes over the dog. Not tried: WebGPU, macOS and Windows, and sounds made by a generator.
+
+## Audio quality & loudness check
+
+*Experimental*: its options may still change in a 1.x release ([stability](stability.md)).
+
+```bash
+motlab audio-check promo/audio/sfx.wav --events events.json --context music-led --readout --audition promo/out/audition.html
+motlab audio-check promo/out/promo.mp4 --film --target-lufs -14
+motlab audio-check promo/audio/air.wav --loop
+```
+
+`audio-check` wraps `skills/motlab/scripts/audio_check.py` (Python + `numpy` + `scipy`) to measure ITU-R BS.1770-4 integrated LUFS, 200 ms `brief_lufs`, EBU Tech 3342 loudness range (LRA), 4x FFT true peak (`dBTP`), small-speaker energy share (`>= 400 Hz`), mono fold-down loss, Haas echo offset, signal integrity flags (`CLIP`, `DC`, `CUT_HEAD`, `CUT_TAIL`, `CLICK`), seamless loop continuity (`SEAM`, `SEAM_SPECTRAL`), film/mix restraint checks (over-spotting density, cold opens, dead ends, 1–4 kHz voice masking), a 10-band octave time-slice readout table (`--readout`), and a standalone loudness-matched HTML audition sheet (`--audition`).
 
 ## Styles
 

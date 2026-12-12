@@ -26,6 +26,7 @@ Algorithmic Voronoi/Lissajous/contour patterns, Milkdrop-inspired WebGL audio vi
 
 - Pair `fx: siriwave-multi-curve-voice` or `fx: wavesurfer-bar-waveform` with `structure: kinetic-reel` for podcasts and spoken clips.
 - Pair `surface: gen-swiss-poster-typo` + `type: codrops-blur-to-sharp-type` + `finish: film-grain-16mm-organic` for high-fashion or studio brand promos.
+- **Audio & music restraint note (non-automatic):** When generating or editing sound for these templates, align scene cuts to `beats.py` `phrases` / `sections` rather than placing a swoosh on every transition (`skills/motlab/references/audio-direction.md`), keep `minimal-pulse` / electronic underscores around `100-124 BPM` or warm lo-fi beds around `82-94 BPM` in `synth_music.py`, and keep tonal chimes in the track's key.
 
 ## Checklist before opening the viewer
 
