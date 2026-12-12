@@ -8,18 +8,18 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { freemem, availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { findChrome, launchChrome } from './chrome.js';
+import { findChrome, gpuFlags, launchChrome } from './chrome.js';
 import { frameCount } from './codecs.js';
-import { finalize, probeVideo, run } from './ffmpeg.js';
+import { audioArgs, finalize, probeVideo, run } from './ffmpeg.js';
 import { parseOverlays, placeOverlays } from './page/overlays.js';
 import { findTransition, isTransitionFile, layerFrames, parseTransition, transitionHead, transitionOverlap, transitionProgress, transitionTail } from './page/transitions.js';
 import { cacheDir } from './probe.js';
 import { readPageInfo, renderShot, renderVideo, withRenderLock } from './render.js';
 import { startServer } from './server.js';
 
-// How many parts render at once without --parallel: 3, fewer on a smaller machine. On the test laptop (16 threads) a
-// project of 12 short scenes got faster up to 3 at once and no faster at 4, and 3 Chrome processes rendering 4K used
-// about 2.5 GB together, so each part gets 4 threads and 1 GB of free memory. Each part is its own Chrome and encoder.
+// How many parts render at once without --parallel: 3, fewer on a smaller machine. On the test laptop (16 threads)
+// projects of 7 and 8 scenes got faster up to 3 at once and hardly faster at 4, and 3 Chrome processes rendering 4K
+// used about 2.5 GB together, so each part gets 4 threads and 1 GB of free memory.
 export const defaultParallel = () => Math.max(1, Math.min(3, Math.floor(availableParallelism() / 4), Math.floor(freemem() / 1e9)));
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -71,17 +71,55 @@ export function projectPaths(target) {
   return { root, file, name: stem === 'project' ? basename(root) : `${basename(root)}-${stem.replace(/^project-/, '')}` };   // project-tiktok.json: <folder>-tiktok
 }
 
-// only: the 1-based scenes to re-render (for example [3], or [3, 5]). The rest come from the cache of scene parts
-// in ~/.cache/motlab/parts on macOS and Linux, %LOCALAPPDATA%\motlab\parts on Windows (or MOTLAB_CACHE_DIR),
-// which a full render leaves behind; a scene with no cached part is rendered, and the transitions touching a
-// re-rendered scene are re-rendered too. The cache key holds the motlab version too, so parts made by an older
-// version are rendered again after an update, and a finished render removes the cached parts it did not use.
-// The key is the scene page itself. A file the scene loads is not in the key: instead each part remembers the
-// files its render actually served (see deps below), and a cached part is stale when one of those changed.
-// Files fetched from a remote URL are never served here, so they are not tracked (docs/projects.md).
+// The headless Chromes of a project render. On a GPU it is one Chrome, with a tab for each part: a second one would
+// list the machine's video encoders again (1.5 s on Windows) and compile the same shaders again. Without a GPU Chrome
+// draws all its tabs on one thread, so there each part gets a Chrome of its own, which a later part uses again.
+// keep: how long, in ms, a Chrome on a GPU stays open after a render for the next one, with memory to spare (idle it
+// takes about 600 MB). The viewer gives its exports one pool.
+export function chromePool({ keep = 0 } = {}) {
+  const open = new Set(), idle = [], closing = [];
+  let first = null, main = null, timer;   // the first Chrome, as a promise and once it is open
+  const launch = async () => { const c = await launchChrome({ chromePath: findChrome() }); open.add(c); return c; };
+  const drop = c => { if (open.delete(c)) closing.push(c.close()); if (c === main) first = main = null; };
+  const close = () => { [...open].forEach(drop); first = main = null; idle.length = 0; return Promise.all(closing.splice(0)); };
+  return {
+    async take() {
+      clearTimeout(timer);
+      if (!first) return first = launch().then(c => main = c);
+      const c = await first;
+      if (c.closed) { drop(c); return this.take(); }   // it ended by itself since the last render
+      return await c.onGpu() ? c : idle.pop() ?? launch();
+    },
+    async give(c) { if (open.has(c) && !await c.onGpu()) idle.push(c); },
+    drop,   // closes a Chrome whose part was stopped
+    close,
+    async done() {   // after a render
+      if (!keep || !main || freemem() < 4e9 || !await main.onGpu().catch(() => false)) return close();
+      timer = setTimeout(close, keep).unref();
+    },
+  };
+}
+
+// What a cached part comes from besides the project's own files: motlab's version and the code it puts in the page,
+// and the Chrome that drew it.
+function engineStamp() {
+  const h = createHash('sha256').update(VERSION), page = new URL('./page/', import.meta.url), chrome = findChrome(), { size, mtimeMs } = statSync(chrome);
+  for (const f of readdirSync(page).filter(f => /\.(js|html)$/.test(f)).sort()) h.update(readFileSync(new URL(f, page)));
+  return h.update([chrome, size, mtimeMs, ...gpuFlags()].join()).digest('hex');
+}
+
+// A render draws only the scenes and transitions that changed since the last one. The rest come from the cache of
+// parts in ~/.cache/motlab/parts on macOS and Linux, %LOCALAPPDATA%\motlab\parts on Windows (or MOTLAB_CACHE_DIR),
+// where a render leaves each part; a finished one removes the cached parts it did not use.
+// The key of a part is its scene page, its settings and engineStamp(). A file the scene loads is not in the key:
+// instead each part remembers the files its render asked for (see deps below), and a cached part is stale when one of
+// those changed. Files fetched from a remote URL are never served here, so they are not tracked (docs/projects.md).
+// fresh: draw every part again. only: the 1-based scenes to draw again although they did not change (for example [3],
+// or [3, 5]), with the transitions touching them.
 // qp and codec: the file size against quality (docs/rendering.md#file-size). They come from the options, else from
 // "qp" and "codec" in project.json, so the viewer's Export uses them too, else the encoder's defaults.
-export async function renderProject({ dir, out, scale, only, parallel, qp, codec, log = console.log, signal }) {   // signal: an AbortSignal that stops the render
+// chromes: a chromePool() to use and leave open for the next render. signal: an AbortSignal that stops the render.
+export async function renderProject({ dir, out, scale, only, fresh, parallel, qp, codec, chromes = chromePool(), log = console.log, signal }) {
   const { root, file, name } = projectPaths(dir);
   const p = JSON.parse(readFileSync(file, 'utf8'));
   qp ??= p.qp; codec ??= p.codec;
@@ -98,52 +136,41 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
   signal?.throwIfAborted();
   return withRenderLock(async () => {
   const tmp = mkdtempSync(join(tmpdir(), 'motlab-project-')), partial = `${out}.${process.pid}.${randomBytes(4).toString('hex')}.part`;
-  // A small pool of headless Chrome processes shared across parts, opening a fresh tab per part instead of
-  // cold-starting Chrome for every scene and transition. A Chrome that hits an error or abort is closed, not reused.
   // Each part gets a server of its own, so the files it served are that part's and no other part's: parts render
   // up to 3 at a time, and a shared server could not tell which part loaded what. renderVideo starts and closes
   // that server itself, so renderPart does not own one.
-  let closingChromes = Promise.resolve();
-  const idleChromes = [], allChromes = new Set();
-  const takeChrome = async () => {
-    if (idleChromes.length) return idleChromes.pop();
-    const c = await launchChrome({ chromePath: findChrome() });
-    allChromes.add(c);
-    return c;
-  };
-  const closeChromes = () => {
-    const list = [...allChromes]; allChromes.clear(); idleChromes.length = 0;
-    return Promise.all(list.map(c => c.close()));
-  };
+  let closingChromes = null;
+  const ended = new AbortController();   // stops what still runs when the render has failed
+  // The first part picks the encoder, and the rest are forced to the same one, so the parts can be joined without
+  // re-encoding.
+  let picked = null;
+  const encoderPicked = Promise.withResolvers();
+  const pick = ({ hw, codec }) => { picked ??= { hw, codec }; encoderPicked.resolve(); };
+  const same = () => picked && { encoder: picked.hw ? 'hw' : 'sw', codec: picked.codec };
   const renderPart = async (opts, jobSignal) => {
-    const chrome = await takeChrome();
-    const onAbort = () => { allChromes.delete(chrome); void chrome.close(); };
+    const chrome = await chromes.take(), onAbort = () => chromes.drop(chrome);
     jobSignal.addEventListener('abort', onAbort, { once: true });
-    let ok = false;
     try {
-      const res = await renderVideo({ ...opts, browser: chrome, signal: jobSignal, _locked: true });
-      ok = true;
+      const res = await renderVideo({ ...opts, ...same(), browser: chrome, signal: jobSignal, _locked: true, onEncoder: pick });
+      await chromes.give(chrome);
       return res;
-    } finally {
-      jobSignal.removeEventListener('abort', onAbort);
-      if (ok && !jobSignal.aborted && allChromes.has(chrome)) idleChromes.push(chrome);
-      else { allChromes.delete(chrome); await chrome.close(); }
-    }
+    } finally { jobSignal.removeEventListener('abort', onAbort); }
   };
   try {
-    // One MP4 per scene. The first scene picks the encoder and the rest are forced to the same one, so the parts
-    // can be joined without re-encoding.
+    // One MP4 per scene.
     // A transition is a part of its own between the two scenes: their overlapping frames, mixed by
     // __motlab/transition.html, and left out of the scenes' own parts.
-    const parts = [], same = () => parts[0] && { encoder: parts[0].hw ? 'hw' : 'sw', codec: parts[0].codec };
+    const parts = [];
     const used = new Set();   // the cache keys this render used, for pruning the ones it did not
     const cacheRoot = join(cacheDir(), 'parts', createHash('sha256').update(file).digest('hex').slice(0, 16));
     const hash = f => createHash('sha256').update(readFileSync(join(dir, f))).digest('hex');
-    const hashes = scenes.map(s => hash(s.file));
-    // A file a part loaded, as its manifest stores it: its content hash, or for a file over 16 MB its size and
-    // time instead, so a huge footage file is not read in to hash it. null when the file is gone.
-    const depFingerprint = f => { try { const st = statSync(join(dir, f)); return st.size > 16 * 1024 * 1024 ? { file: f, size: st.size, mtimeMs: st.mtimeMs } : { file: f, hash: createHash('sha256').update(readFileSync(join(dir, f))).digest('hex') }; } catch { return null; } };
-    const depsChanged = m => (m.deps || []).some(d => { const now = depFingerprint(d.file); return !now || now.hash !== d.hash || now.size !== d.size || now.mtimeMs !== d.mtimeMs; });
+    const hashes = scenes.map(s => hash(s.file)), engine = engineStamp();
+    // A file a part asked for, as its manifest stores it: its content hash, or for a file over 16 MB its size and
+    // time instead, so a huge footage file is not read in to hash it. A file that is not there is missing, so a part
+    // is stale when one it asked for in vain turns up.
+    const depFingerprint = f => { try { const st = statSync(join(dir, f)); return st.size > 16 * 1024 * 1024 ? { file: f, size: st.size, mtimeMs: st.mtimeMs } : { file: f, hash: createHash('sha256').update(readFileSync(join(dir, f))).digest('hex') }; } catch { return { file: f, missing: true }; } };
+    const depsChanged = m => (m.deps || []).some(d => { const now = depFingerprint(d.file); return ['hash', 'size', 'mtimeMs', 'missing'].some(x => now[x] !== d[x]); });
+    const changeTime = f => { try { return statSync(join(dir, f)).mtimeMs; } catch { return null; } };
     const key = o => createHash('sha256').update(JSON.stringify(o)).digest('hex');
     // Each scene's SCENE_START: the lengths of the scenes before it, less the frames their transitions overlap, as the
     // viewer lays them out. A scene's length is known once its page has loaded or its cached part is found, and a scene
@@ -163,7 +190,7 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
       for (let j = 0; j < i; j++) frames += await framesOf(j, signal) - transitionOverlap(scenes[j + 1].transition);
       return frames / p.fps;
     };
-    const sceneKey = i => key({ kind: 'scene', file: scenes[i].file, hash: hashes[i], fps: p.fps, scale, qp, codec, version: VERSION,
+    const sceneKey = i => key({ kind: 'scene', file: scenes[i].file, hash: hashes[i], fps: p.fps, scale, qp, codec, engine,
       head: transitionHead(scenes[i].transition), tail: transitionTail(scenes[i + 1]?.transition) });
 
     // Overlays (src/page/overlays.js) are drawn into the parts they show in. Placing them takes every scene's length,
@@ -181,17 +208,11 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
             // A cached length is trusted only when the files that part loaded have not changed: a shared
             // file can change TOTAL, so a stale length would place every overlay wrong. Check before learn.
             if (m?.pageFrames && !depsChanged(m)) { learn(i, m.pageFrames); continue; }
-            const chrome = await takeChrome();
-            let ok = false;
-            try {
-              const info = await readPageInfo({ page: join(dir, scenes[i].file), root: dir, server, browser: chrome, scale, signal });
-              if (!(info.total > 0)) throw new Error(`${scenes[i].file}: window.TOTAL must be a positive number of seconds`);
-              learn(i, frameCount(info.total, p.fps));
-              ok = true;
-            } finally {
-              if (ok && !signal?.aborted && allChromes.has(chrome)) idleChromes.push(chrome);
-              else { allChromes.delete(chrome); await chrome.close(); }
-            }
+            const chrome = await chromes.take();
+            const info = await readPageInfo({ page: join(dir, scenes[i].file), root: dir, server, browser: chrome, scale, signal });
+            if (!(info.total > 0)) throw new Error(`${scenes[i].file}: window.TOTAL must be a positive number of seconds`);
+            learn(i, frameCount(info.total, p.fps));
+            await chromes.give(chrome);
           }
         }));
       } finally { await server.close(); }
@@ -226,19 +247,21 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
         if (m?.key === k && existsSync(join(cacheRoot, `${k}.${partExt}`))) {
           const v = await probeVideo(join(cacheRoot, `${k}.${partExt}`)).catch(() => null);
           if (v && v.frames === m.frames && Math.abs(v.duration - m.duration) <= 0.5 / p.fps && v.width === m.width && v.height === m.height
-              && (!parts[0] || (m.hw === parts[0].hw && m.codec === parts[0].codec && m.fullRange === parts[0].fullRange)) && !(why = await fits(m))) {
+              && (!picked || (m.hw === picked.hw && m.codec === picked.codec)) && (!parts[0] || m.fullRange === parts[0].fullRange) && !(why = await fits(m))) {
             log(`${label} (cached)`);
+            pick(m);
             return { out: join(cacheRoot, `${k}.${partExt}`), width: m.width, height: m.height, duration: m.duration, frames: m.frames, pageFrames: m.pageFrames, fullRange: m.fullRange, codec: m.codec, hw: m.hw, startRead: m.startRead, sceneStart: m.sceneStart };
           }
         }
-        suffix = why ? ` (${why}, so rendering it again)` : ' (no cached part, rendering it)';
+        suffix = why ? ` (${why}, so rendering it again)` : only ? ' (no cached part, rendering it)' : '';
       }
       log(label + suffix);
       const summary = await render();
       try {
-        // The files this render served, fingerprinted now, so a later --only can tell when one changed.
+        // The files this render asked for, fingerprinted now, so a later one can tell when one changed. One that
+        // changed while the part rendered is stored as no file can be, as the part may hold what it was before.
         // A part that failed never gets here, so a partial list is never stored as complete.
-        const deps = (summary.deps || []).map(f => depFingerprint(f)).filter(Boolean);
+        const deps = (summary.deps || []).map(([f, time]) => changeTime(f) === time ? depFingerprint(f) : { file: f, hash: 'changed while it rendered' });
         const manifest = join(cacheRoot, k + '.json'), tmpManifest = `${manifest}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
         mkdirSync(cacheRoot, { recursive: true });
         writeFileSync(tmpManifest, JSON.stringify({ key: k, codec: summary.codec, hw: summary.hw, fullRange: summary.fullRange,
@@ -249,10 +272,38 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
       } catch (e) { log(`(could not save the cached part: ${e.message})`); }
       return summary;
     };
-    // The parts in order: each scene, and after it the transition into the next one. Scene 1 renders first and
-    // alone, because it picks the encoder (and times the encoders on a new machine). The rest render `parallel` at a
-    // time, each in its own Chrome; a transition waits for the scene before it, which tells it where that scene ends.
+    // The parts in order: each scene, and after it the transition into the next one. They render `parallel` at a time.
+    // Scene 1 starts alone, until it has picked the encoder (and timed the encoders on a new machine); a transition
+    // waits for the scene before it, which tells it where that scene ends.
     const jobs = scenes.flatMap((scene, i) => [{ kind: 'scene', i }, ...(scenes[i + 1]?.transition ? [{ kind: 'transition', i }] : [])]);
+    // The sound is mixed and encoded while the pictures render, and kept in the cache like a part: encoding AAC takes
+    // longer than joining the parts (2.3 s for 43 s of sound on the test laptop). The join cuts it to the video.
+    const soundtrack = async signal => {
+      const info = await Promise.all(p.audio.map(async a => JSON.parse(await run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels:format=duration', '-of', 'json', join(dir, a.file)], signal))));
+      // Sound far longer than the video, such as a whole podcast, waits until every scene's length is known instead.
+      const long = p.audio.some((a, i) => (a.duration ?? info[i].format.duration - (a.from || 0)) > 300), last = scenes.length - 1;
+      const cut = long ? await startOf(last, signal) + await framesOf(last, signal) / p.fps : undefined;
+      const ext = partExt === 'mov' ? 'wav' : 'm4a', k = key({ kind: 'audio', audio: p.audio, files: p.audio.map(a => depFingerprint(a.file)), cut });
+      const file = join(cacheRoot, `${k}.${ext}`), half = join(cacheRoot, `${k}.${process.pid}.half.${ext}`);
+      used.add(k);
+      if (existsSync(file) && !fresh) return file;
+      mkdirSync(cacheRoot, { recursive: true });
+      try {
+        // A mono file goes to both channels at full level, as the viewer (WebAudio) plays it. ffmpeg's own up-mix to
+        // stereo would put it 3 dB lower.
+        const chains = p.audio.map((a, i) => `[${i}:a]${info[i].streams[0]?.channels === 1 ? 'pan=stereo|c0=c0|c1=c0,' : ''}adelay=${Math.round((a.start || 0) * 1000)}:all=1,volume=${a.volume ?? 1}[a${i}]`);
+        await run('ffmpeg', ['-y', '-loglevel', 'error', ...p.audio.flatMap(a => [...(a.from ? ['-ss', String(a.from)] : []), ...(a.duration ? ['-t', String(a.duration)] : []), '-i', join(dir, a.file)]), '-filter_complex',
+          `${chains.join(';')};${p.audio.map((_, i) => `[a${i}]`).join('')}amix=inputs=${p.audio.length}:normalize=0[mix]`,
+          '-map', '[mix]', ...audioArgs(partExt === 'mov'), '-ar', '48000', '-ac', '2', ...(cut ? ['-t', cut.toFixed(6)] : []), half], signal);
+        renameSync(half, file);
+      } finally { rmSync(half, { force: true, maxRetries: 5, retryDelay: 100 }); }
+      return file;
+    };
+    // a stream copy join of parts with different sizes makes an MP4 that changes resolution partway through
+    const sameSize = (part, name) => {
+      if (parts[0] && (part.width !== parts[0].width || part.height !== parts[0].height))
+        throw Object.assign(new Error(`${name} is ${part.width}x${part.height} but ${scenes[0].file} is ${parts[0].width}x${parts[0].height}. All scenes in a project must have the same canvas size`), { final: true });
+    };
     let progress = true;   // the frame counter on the terminal, off while parts render in parallel
     const renderJob = async (j, log, signal) => {
       const { i } = jobs[j], scene = scenes[i], into = scene.transition, next = scenes[i + 1]?.transition;
@@ -260,24 +311,22 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
       if (jobs[j].kind === 'scene') {
         const k = sceneKey(i), at = placed.length ? await startOf(i, signal) : 0;
         const { sig, ...over } = placed.length ? overlaysFor(at + transitionHead(into) / p.fps, at + (known[i] - transitionTail(next)) / p.fps, at) : {};
-        const part = await getPart(k, !only || only.includes(i + 1), `\nScene ${i + 1}/${scenes.length}: ${scene.file}`, log, () => renderPart({ page: join(dir, scene.file), root: dir,
-          out: join(cacheRoot, `${k}.${partExt}`), fps: p.fps, scale, qp, codec, log, progress, head: transitionHead(into), tail: transitionTail(next), ...same(), ...over,
+        const part = await getPart(k, fresh || !!only?.includes(i + 1), `\nScene ${i + 1}/${scenes.length}: ${scene.file}`, log, () => renderPart({ page: join(dir, scene.file), root: dir,
+          out: join(cacheRoot, `${k}.${partExt}`), fps: p.fps, scale, qp, codec, log, progress, head: transitionHead(into), tail: transitionTail(next), ...over,
           sceneStart: frames => { learn(i, frames); return startOf(i, signal); } }, signal),
           async m => { const why = await stale(i, m, sig, signal); if (!why) learn(i, m.pageFrames); return why; }, sig ? { overlays: sig } : {});
-        // a stream copy join of parts with different sizes makes an MP4 that changes resolution partway through
-        if (parts[0] && (part.width !== parts[0].width || part.height !== parts[0].height))
-          throw Object.assign(new Error(`${scene.file} is ${part.width}x${part.height} but ${scenes[0].file} is ${parts[0].width}x${parts[0].height}. All scenes in a project must have the same canvas size`), { final: true });
+        sameSize(part, scene.file);
         return part;
       }
       const from = parts[j - 1];
       const tk = key({ kind: 'transition', from: scene.file, to: scenes[i + 1].file, fromHash: hashes[i], toHash: hashes[i + 1],
-        type: next.type, glsl: isTransitionFile(next.type) ? hash(next.type) : undefined, layer: next.layer, layerHash: next.layer ? hash(next.layer) : undefined, n: next.n, ease: next.ease, params: next.params, fps: p.fps, scale, qp, codec, version: VERSION });
+        type: next.type, glsl: isTransitionFile(next.type) ? hash(next.type) : undefined, layer: next.layer, layerHash: next.layer ? hash(next.layer) : undefined, n: next.n, ease: next.ease, params: next.params, fps: p.fps, scale, qp, codec, engine });
       const query = transitionQuery(scenes, i, from.pageFrames, p.fps);
       const at = placed.length ? await startOf(i, signal) + (from.pageFrames - transitionTail(next)) / p.fps : 0;
       const { sig, ...over } = placed.length ? overlaysFor(at, at + next.n / p.fps, at) : {};
-      return getPart(tk, !only || only.includes(i + 1) || only.includes(i + 2), `\nTransition ${i + 1} to ${i + 2}: ${next.layer ? `layer ${next.layer}` : next.type}, ${next.n} frames`, log,
+      return getPart(tk, fresh || !!only?.some(n => n === i + 1 || n === i + 2), `\nTransition ${i + 1} to ${i + 2}: ${next.layer ? `layer ${next.layer}` : next.type}, ${next.n} frames`, log,
         () => renderPart({ url: '__motlab/transition.html', query: String(query), root: dir, out: join(cacheRoot, `${tk}.${partExt}`),
-          fps: p.fps, scale, qp, codec, log, progress, ...same(), ...over, sceneStart: () => startOf(i, signal) }, signal), m => stale(i, m, sig, signal), sig ? { overlays: sig } : {});
+          fps: p.fps, scale, qp, codec, log, progress, ...over, sceneStart: () => startOf(i, signal) }, signal), m => stale(i, m, sig, signal), sig ? { overlays: sig } : {});
     };
     // Runs the parts that have no result yet, `width` at a time. When one fails the others are stopped, and the parts
     // that finished are kept. A part's log is printed in one piece when it ends, so parallel logs do not interleave.
@@ -294,6 +343,7 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
           const before = jobs[j].kind === 'transition' ? promises[j - 1] : null;
           promises.push((async () => {
             if (before) await before;
+            if (j && !picked) await Promise.race([encoderPicked.promise, promises[0]]);
             await slot();
             const lines = [], out = width > 1 ? l => lines.push(l) : log;
             try { return parts[j] = await renderJob(j, out, ctrl.signal); }
@@ -305,51 +355,43 @@ export async function renderProject({ dir, out, scale, only, parallel, qp, codec
         if (failed) throw ctrl.signal.reason ?? failed.reason;   // the first failure, not the ones it caused by stopping the rest
       } finally { signal?.removeEventListener('abort', stop); }
     };
-    parts[0] = await renderJob(0, log, signal ?? new AbortController().signal);
-    const width = Math.max(1, Math.min(parallel ?? defaultParallel(), jobs.length - 1));
-    if (width > 1) { progress = false; log(`\nRendering ${jobs.length - 1} more parts, ${width} at a time`); }
+    const width = Math.max(1, Math.min(parallel ?? defaultParallel(), jobs.length));
+    if (width > 1) { progress = false; log(`\nRendering ${jobs.length} parts, ${width} at a time`); }
+    const sound = p.audio?.length ? soundtrack(AbortSignal.any([ended.signal, ...(signal ? [signal] : [])])) : undefined;
+    sound?.catch(() => {});   // it is awaited once the parts are done
     try { await runAll(width); }
     catch (e) {
       // Too many Chrome processes for the memory, or more hardware encoder sessions than the GPU allows, show up as a
       // failed part. The parts still missing are rendered one at a time; a part that fails then fails for real.
       if (width === 1 || e.final || signal?.aborted) throw e;
       log(`\nA part failed with ${width} at a time (${String(e?.message || e).split('\n')[0]}). Rendering the remaining parts one at a time.`);
-      await closeChromes();
+      await chromes.close();
       progress = true; await runAll(1);
     }
-    // Start shutting down the Chrome pool while ffmpeg mixes audio and joins the parts.
-    closingChromes = closeChromes();
-    const duration = parts.reduce((sum, s) => sum + s.duration, 0);
-
-    let audio;
-    if (p.audio?.length) {
-      audio = join(tmp, 'mix.wav');
-      // A mono file goes to both channels at full level, as the viewer (WebAudio) plays it. ffmpeg's own up-mix to
-      // stereo would put it 3 dB lower.
-      const channels = await Promise.all(p.audio.map(a => run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', join(dir, a.file)], signal)));
-      const chains = p.audio.map((a, i) => `[${i}:a]${channels[i].trim() === '1' ? 'pan=stereo|c0=c0|c1=c0,' : ''}adelay=${Math.round((a.start || 0) * 1000)}:all=1,volume=${a.volume ?? 1}[a${i}]`);
-      await run('ffmpeg', ['-y', '-loglevel', 'error', ...p.audio.flatMap(a => [...(a.from ? ['-ss', String(a.from)] : []), ...(a.duration ? ['-t', String(a.duration)] : []), '-i', join(dir, a.file)]), '-filter_complex',
-        `${chains.join(';')};${p.audio.map((_, i) => `[a${i}]`).join('')}amix=inputs=${p.audio.length}:normalize=0[mix]`,
-        '-map', '[mix]', '-ar', '48000', '-ac', '2', '-t', duration.toFixed(6), audio], signal);
-    }
+    jobs.forEach((job, j) => { if (job.kind === 'scene') sameSize(parts[j], scenes[job.i].file); });
+    // Start shutting down Chrome while ffmpeg joins the parts.
+    closingChromes = chromes.done();
+    const duration = parts.reduce((sum, s) => sum + s.duration, 0), audio = await sound;
 
     // Written beside the output first and renamed when complete, so a stopped or failed render leaves no half file.
     signal?.throwIfAborted();
     mkdirSync(dirname(out), { recursive: true });
     if (parts.some(s => s.fullRange !== parts[0].fullRange)) throw new Error('the scenes were encoded with different colour ranges');
-    await finalize({ inputs: parts.map(s => s.out), codec: parts[0].codec, fps: p.fps, audio, out: partial, duration, tmp, signal, fullRange: parts[0].fullRange });
+    await finalize({ inputs: parts.map(s => s.out), codec: parts[0].codec, fps: p.fps, audio, copyAudio: true, out: partial, duration, tmp, signal, fullRange: parts[0].fullRange });
     renameSync(partial, out);
     // Parts from earlier edits that this render did not use would pile up: one scene edited three times leaves
     // three versions of its part. A finished render clears out the ones it did not use.
     let pruned = 0;
     try {
-      const stale = [...new Set(readdirSync(cacheRoot).map(f => f.match(/^([0-9a-f]{64})\.(mp4|mov|json)$/)?.[1]).filter(Boolean))].filter(k => !used.has(k));
-      for (const k of stale) { rmSync(join(cacheRoot, k + '.mp4'), { force: true }); rmSync(join(cacheRoot, k + '.mov'), { force: true }); rmSync(join(cacheRoot, k + '.json'), { force: true }); pruned++; }
+      const exts = ['mp4', 'mov', 'm4a', 'wav', 'json'];
+      const stale = [...new Set(readdirSync(cacheRoot).map(f => f.match(/^([0-9a-f]{64})\.(\w+)$/)).filter(m => m && exts.includes(m[2])).map(m => m[1]))].filter(k => !used.has(k));
+      for (const k of stale) { for (const x of exts) rmSync(join(cacheRoot, `${k}.${x}`), { force: true }); pruned++; }
     } catch {}
     if (pruned) log(`(removed ${pruned} unused cached part${pruned === 1 ? '' : 's'})`);
     log(`\nSAVED ${out} (${scenes.length} scenes${parts.length > scenes.length ? `, ${parts.length - scenes.length} transitions` : ''}, ${duration.toFixed(3)} s${audio ? `, ${p.audio.length} audio files` : ''})`);
   } finally {
-    await Promise.all([closingChromes, closeChromes()]);
+    ended.abort();
+    await (closingChromes ?? chromes.close());
     rmSync(partial, { force: true }); rmSync(tmp, { recursive: true, force: true });
   }
   }, { signal, log });

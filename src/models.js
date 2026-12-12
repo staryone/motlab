@@ -36,10 +36,7 @@ async function progress(repo, files) {
 export async function modelPage(html, { ready, serve = () => null, chromePath, log = () => {} }) {
   const profile = join(cacheDir(), 'depth-chrome');
   mkdirSync(profile, { recursive: true });
-  // The profile is kept, so Chrome is told not to fill it with its own downloads (components, extensions it would
-  // install for programs on the machine).
-  const quiet = ['--disable-extensions', '--disable-component-update', '--disable-background-networking', '--disable-default-apps', '--disable-sync'];
-  const chrome = await launchChrome({ chromePath: findChrome(chromePath), profile, extraArgs: quiet });
+  const chrome = await launchChrome({ chromePath: findChrome(chromePath), profile });
   try {
     const page = await attachPage(chrome);
     let shown = 0;

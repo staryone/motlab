@@ -254,10 +254,10 @@
   header .wrap.end { display: flex; align-items: center; gap: 4px; }
   #histMenu { width: 320px; max-width: calc(100vw - 24px); }
   #histOn { font-weight: 500; }
-  #histOn .sw { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--edge); transition: background-color var(--fast) var(--ease); }
-  #histOn .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform var(--fast) var(--ease); }
-  #histOn[aria-checked="true"] .sw { background: var(--text); }
-  #histOn[aria-checked="true"] .sw::after { transform: translateX(12px); }
+  .opt .sw { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--edge); transition: background-color var(--fast) var(--ease); }
+  .opt .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform var(--fast) var(--ease); }
+  .opt[aria-checked="true"] .sw { background: var(--text); }
+  .opt[aria-checked="true"] .sw::after { transform: translateX(12px); }
   #histList { max-height: min(55vh, 420px); overflow-y: auto; }
   #histList .opt.two { min-height: 40px; }
   #stage.cmp { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; padding-top: 14px; }
@@ -445,6 +445,8 @@
         <h3 id="parLabel" data-t="atOnce"></h3>
         <div class="seg" id="par" role="group" aria-labelledby="parLabel"></div>
         <p id="parHint" role="status"></p>
+        <div class="div"></div>
+        <button class="opt" id="fresh" role="switch" aria-checked="false" data-t="data-tip=everySceneTip"><span data-t="everyScene"></span><span class="sw" aria-hidden="true"></span></button>
         <div class="acts"><button id="go">Export</button><button id="stop" data-t="cancel" hidden></button></div>
         <div id="xs" role="status" hidden></div>
       </div>
@@ -554,6 +556,8 @@ const TEXT = {
   parLess: ['Lebih ringan, sedikit lebih lama.', 'Lighter, a little slower.'],
   parSame: ['Sama dengan otomatis.', 'Same as auto.'],
   parMore: [n => `Di atas saran (${n}). Bisa lebih lambat atau gagal.`, n => `Above the suggested ${n}. It may be slower or fail.`],
+  everyScene: ['Render ulang semua scene', 'Render every scene again'],
+  everySceneTip: ['Biasanya hanya yang berubah yang dirender', 'Usually only what changed is rendered'],
   cancel: ['Batalkan', 'Cancel'],
   lists: ['Scene dan audio', 'Scenes and audio'],
   panels: ['Panel', 'Panels'],
@@ -1954,6 +1958,9 @@ try {
     $('parHint').classList.toggle('warn', !!more);
     $('parHint').innerHTML = (more ? ICON.alert : '') + '<span></span>'; $('parHint').lastChild.textContent = text;
   }
+  // An export renders what changed since the last one. The switch renders every scene again, for one export.
+  const fresh = on => { if (on !== undefined) $('fresh').setAttribute('aria-checked', on); return $('fresh').getAttribute('aria-checked') === 'true'; };
+  $('fresh').onclick = () => fresh(!fresh());
   const askPar = () => fetch('parallel').then(r => r.json()).then(r => { autoPar = r.auto; showPar(); }).catch(() => {});
   showPar(); askPar();
   $('export').onopen = askPar;
@@ -1970,13 +1977,13 @@ try {
   };
   $('go').onclick = async () => {
     const [p, text] = RES.find(r => r[0] === pick), icon = $('export').firstElementChild;
-    $('res').inert = $('par').inert = true; $('go').disabled = true; $('go').setAttribute('aria-busy', 'true');
+    $('res').inert = $('par').inert = $('fresh').inert = true; $('go').disabled = true; $('go').setAttribute('aria-busy', 'true');
     $('go').innerHTML = `<span class="spin" aria-hidden="true"></span><span>${L('exporting', text)}…</span>`;
     $('stop').hidden = false; $('stop').disabled = false; $('stop').textContent = L('cancel');
     $('exportLabel').textContent = L('exporting', text);
     icon.outerHTML = '<span class="spin" aria-hidden="true"></span>'; status(L('preparing'));
     try {
-      const res = await fetch('export', { method: 'POST', body: JSON.stringify({ project: PROJECT, scale: p / short, tag: p + 'p', ...(par === 'auto' ? {} : { parallel: +par }) }) });
+      const res = await fetch('export', { method: 'POST', body: JSON.stringify({ project: PROJECT, scale: p / short, tag: p + 'p', fresh: fresh(), ...(par === 'auto' ? {} : { parallel: +par }) }) });
       if (!res.ok) throw new Error(res.status === 409 ? L('busy') : await res.text());
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let log = '';
       for (;;) {
@@ -1993,10 +2000,10 @@ try {
       else {
         if (!end.startsWith('DONE ')) throw new Error(end.replace(/^ERROR /, '') || L('noResult'));
         const [, file, secs] = end.match(/^DONE (.+) (\d+)$/);
-        status(L('doneIn', secs), file, file);
+        status(L('doneIn', secs), file, file); fresh(false);
       }
     } catch (e) { status(L('failed'), L('seeLog', e.message)); }
-    $('res').inert = $('par').inert = false; $('stop').hidden = true;
+    $('res').inert = $('par').inert = $('fresh').inert = false; $('stop').hidden = true;
     $('go').disabled = false; $('go').removeAttribute('aria-busy'); choose(pick); $('exportLabel').textContent = 'Export';
     $('export').firstElementChild.outerHTML = ICON.export;
     setMenu($('export'), $('exportMenu'), true);

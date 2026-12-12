@@ -41,12 +41,15 @@ export function spawnProres({ width, height, fps, out, signal }) {
   };
 }
 
+export const audioArgs = prores => prores ? ['-c:a', 'pcm_s16le', '-ar', '48000'] : ['-c:a', 'aac', '-b:a', '320k'];
+
 // BT.709 with the range the encoder used (limited when Chrome drew on a GPU, full when it drew in software), written
 // into the bitstream itself (VUI) so the tag survives any later remux.
 const vui = full => `colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=${full ? 1 : 0}`;
 
 // inputs: MP4/MOV segments (one or more) or one raw Annex B file. Output: fast-start MP4 (AAC) or ProRes 4444 MOV (PCM).
-export async function finalize({ inputs, raw, codec, fps, audio, out, duration, tmp, signal, fullRange = false }) {
+// copyAudio: the audio file is in the output's codec already.
+export async function finalize({ inputs, raw, codec, fps, audio, copyAudio, out, duration, tmp, signal, fullRange = false }) {
   const prores = codec === 'prores4444';
   const args = ['-y', '-loglevel', 'error'];
   if (raw) args.push('-f', codec === 'hevc' ? 'hevc' : 'h264', '-framerate', String(fps), '-i', inputs[0]);
@@ -56,7 +59,7 @@ export async function finalize({ inputs, raw, codec, fps, audio, out, duration, 
     writeFileSync(list, inputs.map(p => `file '${p.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`).join('\n') + '\n');
     args.push('-f', 'concat', '-safe', '0', '-i', list);
   }
-  if (audio) args.push('-i', audio, '-map', '0:v:0', '-map', '1:a:0', ...(prores ? ['-c:a', 'pcm_s16le', '-ar', '48000'] : ['-c:a', 'aac', '-b:a', '320k']), '-t', duration.toFixed(6));
+  if (audio) args.push('-i', audio, '-map', '0:v:0', '-map', '1:a:0', ...(copyAudio ? ['-c:a', 'copy'] : audioArgs(prores)), '-t', duration.toFixed(6));
   else args.push('-map', '0:v:0');
   if (prores) {
     args.push('-c:v', 'copy', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',

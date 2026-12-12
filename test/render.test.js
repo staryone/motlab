@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { probeVideo } from '../src/ffmpeg.js';
-import { renderProject, renderProjectStills } from '../src/project.js';
+import { chromePool, renderProject, renderProjectStills } from '../src/project.js';
 import { dumpEvents, renderStills, renderVideo } from '../src/render.js';
 
 const page = fileURLToPath(new URL('./fixtures/basic.html', import.meta.url));
@@ -291,6 +292,63 @@ test('project: --only renders again a scene it did not name when a shared file t
   assert.ok(red(75) < 8, `frame 75 is ${red(75)}`);    // scene c, green from the cache, not red
 });
 
+test('project: a render draws only what changed since the last one, and fresh draws it all again', { timeout: 120000 }, async () => {
+  // Three scenes of a colour each. b tries to load late.js, which is not there yet.
+  const proj = join(dir, 'changed'), out = join(dir, 'changed.mp4');
+  const page = (name, colour, head = '', ready = 'Promise.resolve(true)') => writeFileSync(join(proj, name), `<!doctype html>${head}<canvas id="c" width="320" height="180"></canvas><script>
+    const c = document.getElementById('c').getContext('2d'); window.TOTAL = 1; window.ready = ${ready};
+    window.renderAt = () => { c.fillStyle = window.LATE || '${colour}'; c.fillRect(0, 0, 320, 180); };</script>`);
+  const write = volume => writeFileSync(join(proj, 'project.json'), JSON.stringify({ fps: 30, scenes: ['a.html', 'b.html', 'c.html'], audio: [{ file: 'tone.wav', start: 0, volume }] }));
+  mkdirSync(proj); page('a.html', '#f00'); page('b.html', '#0f0', '<script src="late.js"></script>'); page('c.html', '#00f'); write(1);
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=440:d=3:sample_rate=48000', '-af', 'volume=4', '-ac', '2', join(proj, 'tone.wav')]);
+  const kept = async (o = {}) => {   // renders, and says which scenes came from the cache
+    const logs = []; await renderProject({ dir: proj, out, scale: 1, log: m => logs.push(m), ...o });
+    return ['a', 'b', 'c'].filter(s => logs.some(l => l.includes(`${s}.html (cached)`))).join('');
+  };
+  const rgb = f => meanRgb(out, '100:100:110:40', f);
+  const loud = () => parseFloat(spawnSync('ffmpeg', ['-hide_banner', '-i', out, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/mean_volume: (-?[\d.]+)/)[1]);
+  assert.equal(await kept(), '');
+  assert.equal(await kept(), 'abc');
+  assert.equal((await probeVideo(out)).frames, 90);
+  const level = loud();
+  page('c.html', '#ff0');
+  assert.equal(await kept(), 'ab');
+  assert.ok(near(rgb(5), [255, 0, 0], 12), `frame 5 is ${rgb(5)}`);      // a, kept
+  assert.ok(near(rgb(75), [255, 255, 0], 12), `frame 75 is ${rgb(75)}`); // c, drawn again
+  // a file b asked for in vain turns up
+  writeFileSync(join(proj, 'late.js'), `window.LATE = '#fff';`);
+  assert.equal(await kept(), 'ac');
+  assert.ok(near(rgb(45), [255, 255, 255], 12), `frame 45 is ${rgb(45)}`);
+  // the sound is kept too, until it changes
+  write(0.5);
+  assert.equal(await kept(), 'abc');
+  assert.ok(Math.abs(level - 6 - loud()) < 0.5, `${level} dB, then ${loud()} dB at half the volume`);
+  assert.equal(await kept({ fresh: true }), '');
+  // late.js is saved again after b has loaded it and before b is drawn: b holds the old one, so it is drawn again
+  const saver = createServer((req, res) => { writeFileSync(join(proj, 'late.js'), `window.LATE = '#000';`); res.end(); });
+  await new Promise(r => saver.listen(0, '127.0.0.1', r));
+  try {
+    page('b.html', '#0f0', '<script src="late.js"></script>', `fetch('http://127.0.0.1:${saver.address().port}/', { mode: 'no-cors' })`);
+    assert.equal(await kept(), 'ac');
+    assert.ok(near(rgb(45), [255, 255, 255], 12), `frame 45 is ${rgb(45)}`);
+    assert.equal(await kept(), 'ac');
+    assert.ok(near(rgb(45), [0, 0, 0], 12), `frame 45 is ${rgb(45)}`);
+  } finally { await new Promise(r => { saver.close(r); saver.closeAllConnections(); }); }
+});
+
+test('a render uses one Chrome for all its parts on a GPU, one each without, and a new one for one that has ended', async () => {
+  const pool = chromePool();
+  try {
+    const [a, b] = await Promise.all([pool.take(), pool.take()]);
+    assert.equal(a === b, await a.onGpu());
+    a.killSync();
+    const c = await pool.take();
+    assert.ok(a.closed && !c.closed && c !== a);
+    await pool.done();
+    assert.ok(c.closed);
+  } finally { await pool.close(); }
+});
+
 test('project: parts render several at a time in order, and a failing part is tried again one at a time', { timeout: 120000 }, async () => {
   const proj = join(dir, 'parallel'), flat = (name, colour) => writeFileSync(join(proj, name), `<!doctype html><canvas id="c" width="320" height="180"></canvas><script>
     const c = document.getElementById('c').getContext('2d'); window.TOTAL = 1; window.ready = Promise.resolve(true);
@@ -300,7 +358,7 @@ test('project: parts render several at a time in order, and a failing part is tr
   writeFileSync(join(proj, 'project.json'), JSON.stringify({ fps: 30, scenes: ['a.html', { file: 'b.html', transition: fade }, 'c.html', { file: 'd.html', transition: fade }] }));
   const out = join(dir, 'parallel.mp4'), logs = [];
   await renderProject({ dir: proj, out, scale: 1, parallel: 3, log: m => logs.push(m) });
-  assert.ok(logs.includes('\nRendering 5 more parts, 3 at a time'), logs.join('\n'));
+  assert.ok(logs.includes('\nRendering 6 parts, 3 at a time'), logs.join('\n'));
   const v = await probeVideo(out);
   assert.equal(v.frames, 90);   // four scenes of 30 frames, two transitions of 15 shared frames
   const rgb = f => meanRgb(out, '100:100:110:40', f);

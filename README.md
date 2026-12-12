@@ -31,7 +31,7 @@ The ad above (19 seconds, 7 scenes) was made with motlab and its skill, reviewed
 - You mark what to change on the frame itself, with a click, a box, a pencil stroke or a time range, and a note on each. The agent reads the notes from `selection.json` and works through them by number.
 - The viewer reloads a scene as soon as the agent saves it, shows which scenes the agent is working on, and keeps a history of the project to compare and restore.
 - Versions of a project sit side by side, so a second cut does not overwrite the first.
-- Export renders MP4 at 720p, 1080p, 1440p or 4K with the transitions, overlays, music and voice, three scenes at a time. For video to lay over footage in an editor, it writes ProRes 4444 with alpha.
+- Export renders MP4 at 720p, 1080p, 1440p or 4K with the transitions, overlays, music and voice, three scenes at a time, and after a fix only the scenes that changed: on the test laptop a 7-scene ad took 20 s every time before, and now 2.6 s after one scene changed. For video to lay over footage in an editor, it writes ProRes 4444 with alpha.
 - Animation can sit inside real footage. `track.py` follows points, flat surfaces and the camera, Blender solves a moving camera for three.js, `motlab matte` finds an object in every frame so animation passes behind it, and `comp.js` matches the shot's light and grain.
 - Scene pages get a camera with keys, shake and parallax, depth layers cut from a photo, and sprite sheets and sprite stacks.
 - Sound effects are checked before they go in: `motlab sfx` scores each candidate against what was asked for and against sounds it could be mistaken for, so a search result named "coin" that is really keys or a music loop is left out.
@@ -140,13 +140,13 @@ Remotion and HyperFrames drew on the laptop's integrated Radeon. motlab on the s
 1. A project is a `project.json` that lists scene pages and audio files.
 2. A scene page is plain HTML with a `<canvas id="c">`, `window.renderAt(t)`, `window.TOTAL` and `window.ready`. Everything visible is a function of time, so the preview, the stills and the render draw the same frames.
 3. The viewer (`motlab start`, or `motlab edit` to open a project in it) shows the real pages in iframes with their audio through WebAudio, saves your clicks and notes to `selection.json`, and loads a scene again when its file is saved.
-4. `motlab render` opens headless Chrome for each scene and transition, three at a time, and encodes the frames with `VideoEncoder` inside the page. ffmpeg only copies streams, joins the parts, sets the colour tags and adds the audio.
+4. `motlab render` opens each scene and transition that changed since the last render in a tab of headless Chrome, three at a time, and encodes the frames with `VideoEncoder` inside the page. ffmpeg only copies streams, joins the parts, sets the colour tags and adds the audio.
 
 ```text
 project.json + scene pages (canvas, renderAt(t)) + audio files
   |
   +-- motlab edit    viewer: the real pages in iframes, WebAudio audio, selection.json
-  +-- motlab render  headless Chrome per part, 3 at a time -> VideoEncoder in the page -> MP4 parts
+  +-- motlab render  a Chrome tab per changed part, 3 at a time -> VideoEncoder in the page -> MP4 parts
                      -> ffmpeg -c copy: join, colour tags, audio -> out/<name>.mp4
 ```
 

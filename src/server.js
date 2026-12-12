@@ -60,10 +60,11 @@ const readBody = req => new Promise((ok, no) => {
 export async function startServer({ root }) {
   const ROOT = resolve(root), prefix = `/__motlab/${randomBytes(8).toString('hex')}`;
   const sinks = new Map(); let nextSink = 0;
-  // Project files this server served, as paths under ROOT, each once: what a part actually loaded at runtime
-  // (scripts, fonts, pictures, footage, and files those load in turn). The motlab libs, the sink POSTs and
-  // 404s are not recorded, and neither is anything fetched from a remote URL, which this server never serves.
-  const served = new Set();
+  // Project files this server was asked for, as paths under ROOT, each with its time of change when it was first asked
+  // for, or null when there was no such file: what a part actually loaded at runtime (scripts, fonts, pictures,
+  // footage, and files those load in turn). The motlab libs and the sink POSTs are not recorded, and neither is
+  // anything fetched from a remote URL, which this server never serves.
+  const asked = new Map();
 
   const server = createServer(async (req, res) => {
     try {
@@ -94,11 +95,11 @@ export async function startServer({ root }) {
       }
       const lib = pageLib(u.pathname);
       if (lib) return sendFile(req, res, lib);
-      const path = join(ROOT, decodeURIComponent(u.pathname));
-      if ((path !== ROOT && !path.startsWith(ROOT + sep)) || !existsSync(path) || statSync(path).isDirectory()) { res.writeHead(404); return res.end(); }
-      // sendFile returns the status it wrote; only a file actually served (200, or 206 for a Range) counts.
-      const status = sendFile(req, res, path);
-      if (status === 200 || status === 206) served.add(relative(ROOT, path).split(sep).join('/'));
+      const path = join(ROOT, decodeURIComponent(u.pathname)), inside = path.startsWith(ROOT + sep);
+      const st = inside && existsSync(path) ? statSync(path) : null, name = relative(ROOT, path).split(sep).join('/');
+      if (inside && !st?.isDirectory() && !asked.has(name)) asked.set(name, st?.mtimeMs ?? null);
+      if (!st || st.isDirectory()) { res.writeHead(404); return res.end(); }
+      sendFile(req, res, path);
     } catch (e) { res.writeHead(500); res.end(String(e && e.message)); }
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -106,9 +107,10 @@ export async function startServer({ root }) {
 
   return {
     origin, base: origin + prefix,
-    // The project files served so far, sorted, each once. A caller that serves one part per server reads this
-    // back when the part is done; a file served many times (footage sought with Range requests) counts once.
-    served: () => [...served].sort(),
+    // The project files asked for so far, as [path, time of change or null], sorted. A caller that serves one part per
+    // server reads this back when the part is done; a file asked for many times (footage sought with Range requests)
+    // counts once.
+    asked: () => [...asked].sort(([a], [b]) => a < b ? -1 : 1),
     // A sink is a file the page may write to: positional writes (MP4 muxer) or appends (raw bitstream, stills).
     async createSink(path) {
       const id = String(++nextSink), sink = { fh: await open(path, 'w'), size: 0, tail: Promise.resolve() };
