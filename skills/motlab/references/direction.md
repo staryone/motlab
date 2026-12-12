@@ -96,6 +96,8 @@ three.js or WebGL scene, or text drawn on another canvas first, is measured by i
   - the line from the Aim: what the video must be above all
   - what the user fixed and what is open
   - palette, type, how things move, the finish
+  - the sound plan: the kind of video and its `mix.py --context` (`audio-direction.md` §2), what the music does,
+    whether a voice leads, and the few moments that get a prominent sound
   - a "never" list: the failures this look is prone to (a dark look: muddy shadows, crushed detail; a clean UI
     look: sterile flat panels, template drop shadows; a hand-made look: a filter over a normal render)
   - the bars from §6 as this look meets them

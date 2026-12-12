@@ -34,14 +34,20 @@ nothing left silent.
 
 ## 2. Context decides the sound plan
 
-| Context | Sonic role of SFX | Target accent density | Strict avoidances |
-|---|---|---|---|
-| **Music-led promo / launch ad** | Structural punctuation only: big scene shifts, key reveals (`stop-down -> hit`), hero UI presses, end logo sting. | `0.2 - 1.3` prominent hits per `10 s` (often 2–5 total). | Adding a whoosh to every cut; bright high-passed hiss sweeps competing with hats/melody. |
-| **Voiceover / explainer / SaaS** | Voice sits undisturbed (`1-4 kHz` clear). SFX fill pauses between clauses or sit warmly under speech (`-2..-8 dB` trim). | Sparse, gap-aligned; never strike over key brand words. | Sharp bright clicks/dings/typing overlapping consonants; loud `-4 dBFS` hits or un-carved music. |
-| **Effects-only showcase (no music)** | Carries physical pacing, momentum and texture (`ref_2` model). Wide contrast via deliberate `0.15-0.45 s` stop-downs. | `0.8 - 1.6 / s` during active action bursts, spaced by calm holds (`LRA 8-12 LU`). | Static wall-to-wall noise with no silence contrast; long muddy reverb tails blurring quick cuts. |
-| **UI / app walkthrough** | Functional tactile feedback (`tap`, `toggle`, `confirm`, `error`). One cohesive palette (`synth_sfx.py --pack`). | One cue per genuine user interaction; skip hover/micro-scroll noise. | Oversized cinematic booms/lasers; wet concert hall reverb; identical repeated samples (*machine-gunning*). |
-| **3D / physical scene (Blender / Three.js)** | Material-faithful foley scaled to object mass (`pitch ~ 1/sqrt(len)`), camera distance (`dist -> LP + room`) and pan. | Matches visible contact and hero camera sweeps. | Plastic UI bloops on heavy stone/metal; louder hits that only raise gain without brightening impact transient. |
-| **Talking-head / documentary footage** | Invisible continuity: room tone fill across cuts (`cut_pauses.py`), gentle `15-30 ms` fades, ultra-quiet lower-third ticks. | Minimal (`<= 2` subtle UI graphics cues per segment). | Artificial swooshes on face jump-cuts; dropping room tone to digital zero during pauses. |
+No one way of mixing fits every video. Read the kind of video from the brief, pick its row, pass its `--context` to
+`mix.py`, and write the choice in `<video>/style.md` (`direction.md` §5), so every round of notes mixes the same
+way. Say in a line which you chose; the user may want another. When the brief mixes two kinds (a promo with a
+voiceover), the voice wins: `voice-led`.
+
+| Kind of video | `mix.py --context` | Sonic role of SFX | Target accent density | Strict avoidances |
+|---|---|---|---|---|
+| **Promo or ad led by music** | `music-led` | Soft, inside the music: they add texture and never lead. Only the payoff's hit or sting and the end logo come out over it. | `0.2 - 1.3` prominent hits per `10 s` (often 2 to 5 in all). | Adding a whoosh to every cut; bright high-passed hiss sweeps competing with hats/melody. |
+| **Hype launch film or trailer** (only when the brief asks for punch) | `launch` | Structural punctuation over the music: big scene shifts, key reveals (`stop-down -> hit`), hero UI presses, end logo sting. | Same budget: punch comes from level, not from more cues. | Punchy levels on a calm brand film; a hit on every cut. |
+| **Voiceover / explainer / SaaS / tutorial** | `voice-led` | Voice sits undisturbed (`1-4 kHz` clear); the music and effects go down under it. SFX fill pauses between clauses or sit warmly under speech. | Sparse, gap-aligned; never strike over key brand words. | Sharp bright clicks/dings/typing overlapping consonants; loud hits or un-carved music. |
+| **Effects-only showcase (no music)** | `sfx-only` | Carries physical pacing, momentum and texture. Wide contrast via deliberate `0.15-0.45 s` stop-downs. | `0.8 - 1.6 / s` during active action bursts, spaced by calm holds (`LRA 8-12 LU`). | Static wall-to-wall noise with no silence contrast; long muddy reverb tails blurring quick cuts. |
+| **UI / app walkthrough** | `music-led` with music, `sfx-only` without | Functional tactile feedback (`tap`, `toggle`, `confirm`, `error`). One cohesive palette (`synth_sfx.py --pack`). | One cue per genuine user interaction; skip hover/micro-scroll noise. | Oversized cinematic booms/lasers; wet concert hall reverb; identical repeated samples (*machine-gunning*). |
+| **3D / physical scene (Blender / Three.js)** | `sfx-only`, or `music-led` under music | Material-faithful foley scaled to object mass (`pitch ~ 1/sqrt(len)`), camera distance (`dist -> LP + room`) and pan. | Matches visible contact and hero camera sweeps. | Plastic UI bloops on heavy stone/metal; louder hits that only raise gain without brightening impact transient. |
+| **Talking-head / documentary footage** | `voice-led` | Invisible continuity: room tone fill across cuts (`cut_pauses.py`), gentle `15-30 ms` fades, ultra-quiet lower-third ticks. | Minimal (`<= 2` subtle UI graphics cues per segment). | Artificial swooshes on face jump-cuts; dropping room tone to digital zero during pauses. |
 
 ---
 
