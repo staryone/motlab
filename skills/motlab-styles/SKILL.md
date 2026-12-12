@@ -1,6 +1,6 @@
 ---
 name: motlab-styles
-description: "4,950+ ready-made, composable animation styles for motlab videos across 13 families: rules in numbers for visuals, 3D cinematography, lighting, PBR materials, pacing, easing, type, shaders and sound, with auto-pick and multi-style combining. Guides what the user's references leave open; references and user notes always win. Use when picking, browsing, searching, combining, or authoring video styles."
+description: "4,950+ ready-made, composable animation styles for motlab videos across 13 families: rules in numbers for visuals, 3D cinematography, lighting, PBR materials, pacing, easing, type, shaders and sound, with search and multi-style combining. Guides what the user's references leave open; references and user notes always win. Use when the user names a style, asks which styles exist or for style options, combines styles, or writes one down from a reference video."
 ---
 
 # motlab-styles
@@ -17,7 +17,7 @@ This skill holds **4,973 verified permissive-license styles** (MIT, Apache-2.0, 
 motlab styles families                                          # show all 13 families when the user asks what exists
 motlab styles browse 06-handdrawn-paper-riso                    # explore styles inside one family (--slot, --engine, --page)
 motlab styles search "risograph editorial"                      # search by mood, medium, effect or Indonesian/English keywords
-motlab styles pick "15s vertical cyberpunk coding reel"         # auto-pick and combine a conflict-free style stack for a brief
+motlab styles pick "15s vertical cyberpunk coding reel"         # stacks for a brief, to offer when the user asks for options
 motlab styles compose risograph-spot-overprint kinetic-reel film-grain-16mm-organic
 motlab styles show ad-morph pixel-art                           # inspect exact numbers, template, guide and source credit
 ```
@@ -46,10 +46,10 @@ Styles do not have to be chosen one at a time. Combine styles across **6 composa
 
 ## Using a style (or composed stack)
 
-1. Run `motlab styles pick "<brief>"` (to auto-pick/recommend) or `motlab styles compose <ids...>` (when combining specific styles) or `motlab styles show <id>`.
+1. Use the catalog when the user names a style or asks for options, not on your own: a stack picked by keywords from a brief mixes looks that do not belong together, and a look the user did not ask for comes from their references and brief. For named styles run `motlab styles compose <ids...>` or `motlab styles show <id>`. For options run `motlab styles pick "<brief>"`, offer two or three of the stacks it returns, a line each, and build from the one they choose.
 2. Read the returned craft guide(s) in `styles/` before planning shots. A style changes the shot plan, not only the finish.
 3. Copy the returned primary template from `templates/` into `<video>/scenes/` next to any motlab helper scripts it uses.
-4. Apply the stack across every scene for what the references leave open, and check the guide's stills checklist before opening the viewer.
+4. Apply the stack across every scene for what the references leave open. Before opening the viewer, check the guide's stills checklist and run `motlab check <video>` (the motlab skill's step 6, read with its `references/direction.md`): the style says how things should move, and the check shows how they do. Where the style asks for stillness, such as Ad morph's end card, its note is meant.
 5. With an asset kit (`motlab-assets`), the kit's `style.md` sets how assets are drawn and `motlab-styles` sets how scenes move and finish. Where the two disagree, ask the user.
 6. A note from the user beats any style rule. Make the change and mention which rule it broke in case they want the rest of the video to match.
 

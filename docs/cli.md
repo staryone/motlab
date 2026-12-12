@@ -12,6 +12,7 @@ motlab stills <page.html> <outDir> <t1> <t2> ...  single frames as PNG or JPEG
 motlab stills <project> <outDir> <t1> <t2> ...    frames of the whole video at those times
 motlab video  <page.html> <out.mp4> [options]     one page as an MP4
 motlab events <page.html> <out.json>              the page's EVENTS, for syncing sound
+motlab check  <page.html|project>                 how each scene moves, frame by frame, and the moments to look at
 motlab depth  <image> [<image> ...] [--cpu]       a depth map of each photo or frame, for parallax layers
 motlab matte  <clip> --click x,y [...]            which pixels are one object in every frame of a clip
 motlab sfx    <sound|folder> ... --want "..."     whether each sound is the one asked for, best first
@@ -43,6 +44,32 @@ Given a project folder or project file instead of a page, `stills` takes times o
 `stills`, `events` and `video` serve the nearest folder above the page that has a `project.json`, the same folder the viewer serves, so a scene can load `../` files. A page outside a project is served from its own folder. Pass `--root` to serve another folder.
 
 When the page throws while loading, the error names the file, line and column, for example `SyntaxError: Illegal return statement (/scenes/bad.html:4:1)`.
+
+## Checking how scenes move
+
+*Experimental*: what it reports and its rules may still change in a 1.x release ([stability](stability.md)).
+
+```bash
+motlab check video/
+motlab check video/scenes/02-feature.html
+```
+
+`check` plays a scene page, or every scene of a project, frame by frame in headless Chrome, at half size and at most 30 frames a second. For each scene it prints how much of the time something moves, a line of marks over time (one a quarter second, or more for a long scene: `_` where nothing moves, then `.` to `#` as more of the picture changes) and the moments worth a look, in seconds into the scene:
+
+```text
+scenes/01-hook.html  4 s, something moves 30% of the time
+  |__.....________|  one mark per 0.25 s, _ where nothing moves
+    1.7 s  nothing moves for the last 2.3 s
+```
+
+What it names:
+
+- Nothing moves for a second or more: no part of the picture changed by more than 4 of 255 levels within 0.1 s. Each frame is shrunk by halves to at most 256 pixels wide, so every pixel counts; shrunk in one step, a line 3.5 px wide that shook 8 times a second was missed.
+- The picture jumps: more than 12% of it changes in one frame, five times as much as in the frames around it.
+- A move at an even speed that stops (no easing), or one that stops dead (still fast on its last frame). These come from where the page draws each text (`fillText`, `strokeText`) and picture (`drawImage`) on its canvas, frame by frame, while it can be seen: not faded out, and inside the canvas. Things that start or stop on the same frame are one line, such as a panel and the text on it.
+- Text under 26 px at 1080p (its font size, with the canvas transform), and text gone before it can be read: on screen for less than its words at 4 a second, plus half a second. Text on screen at the first or last frame, and text another follows at once (typed out, wrapped again, or a counter), are left out.
+
+Some of what it names is meant, such as a hold on the end card. A three.js or WebGL scene, or text drawn on another canvas first, is measured by its pixels alone. A project's scenes get their `SCENE_START`; a page alone starts at 0. On the test laptop (Windows 11, RTX 3060 Laptop, Chrome 158) it took 10.7 s for a 7-scene, 20 s ad, 20.7 s for 8 three.js scenes (43.5 s) and 40.4 s for 10 scenes (125.4 s).
 
 ## Depth maps
 

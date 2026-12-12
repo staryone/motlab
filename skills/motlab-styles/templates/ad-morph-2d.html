@@ -12,7 +12,8 @@
 // The ad morph style (styles/ad-morph.md) as a 2D scene, for flat, illustrated ads. Each shot is a flat colour field with its own drawing. A shot ends by
 // growing one of its shapes (a circle or a rounded box) until it fills the frame: the shape fills with the next
 // shot's colour, and the next shot settles in inside it. Headlines rise word by word from behind a mask.
-// Optional feel: time held in poses (POSES per second), a pixel or two of jitter per pose, hard flat shadows.
+// Optional feel: time held in poses (POSES per second), a pixel or two of jitter per pose, hard flat shadows. The shot
+// change runs on smooth time even then: a shape filling the frame in held poses jumps at every pose.
 // Copy the page, rename it and replace SHOTS. Page contract: renderAt(t), TOTAL, ready, ?t=, ?scale=.
 const W = 1920, H = 1080, END = 8, POSES = 12;   // POSES 0 = smooth time; 12 or 8 held poses a second, render at 24 fps
 const params = new URLSearchParams(location.search), SCALE = parseFloat(params.get('scale') || '1');
@@ -74,14 +75,15 @@ const SHOTS = [
     draw(g, lt) {
       backdrop(g, this.colour, lt); headline(g, 'Your first headline.', lt);
       const [jx, jy] = jitter(1);
-      flatShadow(g); g.beginPath(); g.roundRect(770 + jx, 390 + jy, 380, 300, 30); g.fillStyle = '#fff'; g.fill();
+      const q = squash(0, this.at + lt);   // a squash just before it grows into the next shot
+      flatShadow(g); g.beginPath(); g.roundRect(960 - 190 * q + jx, 540 - 150 * q + jy, 380 * q, 300 * q, 30 * q); g.fillStyle = '#fff'; g.fill();
       flatShadow(g, false); g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
     },
     exit: { box: [770, 390, 380, 300], radius: 30 } },
   { at: 2.5, colour: '#F4CF4F',
     draw(g, lt) {
       backdrop(g, this.colour, lt); headline(g, 'The second beat.', lt);
-      const r = 140 * overshoot(span(lt, 0.3, 0.65));
+      const r = 140 * overshoot(span(lt, 0.3, 0.65)) * squash(1, this.at + lt);
       if (r > 0) { g.beginPath(); g.arc(960, 560, r, 0, TAU); g.fillStyle = '#2AB5F7'; g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); }
     },
     exit: { circle: [960, 560, 140] } },
@@ -106,29 +108,33 @@ function place(g, image, z, dx) {   // draw a shot layer with its camera, in dev
 }
 const onScreen = (n, lt, x, y) => [W / 2 + drift(n, lt) + (x - W / 2) * zoom(n, lt), H / 2 + (y - H / 2) * zoom(n, lt)];
 
+// The squash before a shape grows: 8% at most, over the 0.14 s before the change and the first 0.02 s of it.
+const squash = (n, t) => SHOTS[n + 1] ? 1 - 0.08 * Math.sin(Math.PI * span(t, SHOTS[n + 1].at - 0.14, SHOTS[n + 1].at + 0.02)) : 1;
+
 function render(t) {
   const time = POSES ? Math.floor(t * POSES + 1e-6) / POSES : t;
   pose = Math.round(time * (POSES || 60));
   let n = 0;
-  SHOTS.forEach((s, i) => { if (time >= s.at) n = i; });
-  const changing = n > 0 && time < SHOTS[n].at + CHANGE, shot = changing ? n - 1 : n, lt = time - SHOTS[shot].at;
+  SHOTS.forEach((s, i) => { if (t >= s.at) n = i; });
+  const changing = n > 0 && t < SHOTS[n].at + CHANGE, shot = changing ? n - 1 : n, lt = Math.max(0, time - SHOTS[shot].at);
 
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   place(ctx, shotImage(shot, lt), zoom(shot, lt), drift(shot, lt));
   if (!changing) return;
 
-  const next = shot + 1, nlt = time - SHOTS[next].at, k = easeInOut(span(time, SHOTS[next].at, SHOTS[next].at + CHANGE));
-  const exit = SHOTS[shot].exit, z = zoom(shot, lt);
+  const next = shot + 1, nlt = Math.max(0, time - SHOTS[next].at), k = easeInOut(span(t, SHOTS[next].at, SHOTS[next].at + CHANGE));
+  const exit = SHOTS[shot].exit, z = zoom(shot, lt), q = squash(shot, t);   // the shape grows out of its squash
   ctx.save(); ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); ctx.beginPath();
   if (exit.circle) {
     const [cx, cy, r] = exit.circle, [sx, sy] = onScreen(shot, lt, cx, cy);
-    ctx.arc(mix(sx, W / 2, k), mix(sy, H / 2, k), mix(r * z, Math.hypot(W, H) * 0.62, k), 0, TAU);
+    ctx.arc(mix(sx, W / 2, k), mix(sy, H / 2, k), mix(r * z * q, Math.hypot(W, H) * 0.62, k), 0, TAU);
   } else {
-    const [bx, by, bw, bh] = exit.box, [sx, sy] = onScreen(shot, lt, bx, by);
-    ctx.roundRect(mix(sx, -30, k), mix(sy, -30, k), mix(bw * z, W + 60, k), mix(bh * z, H + 60, k), mix(exit.radius * z, 0, k));
+    const [bx, by, bw, bh] = exit.box, [sx, sy] = onScreen(shot, lt, bx + bw * (1 - q) / 2, by + bh * (1 - q) / 2);
+    ctx.roundRect(mix(sx, -30, k), mix(sy, -30, k), mix(bw * z * q, W + 60, k), mix(bh * z * q, H + 60, k), mix(exit.radius * z * q, 0, k));
   }
   ctx.save(); ctx.clip();
-  ctx.fillStyle = SHOTS[next].colour; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = span(t, SHOTS[next].at, SHOTS[next].at + 0.1);   // the shape takes the next colour over 0.1 s, not in one frame
+  ctx.fillStyle = SHOTS[next].colour; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
   if (k > 0.12) place(ctx, shotImage(next, nlt), zoom(next, nlt) * mix(0.93, 1, span(k, 0.12, 1)), drift(next, nlt));
   ctx.restore();
   ctx.globalAlpha = 1 - k; ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();

@@ -94,14 +94,14 @@ function projectRoot(page) {
   }
 }
 
-function locate(o) {
+export function locate(o) {
   if (o.url) return { root: resolve(o.root), url: o.url };   // a page the server provides itself, e.g. __motlab/transition.html
   const page = resolve(o.page), root = resolve(o.root || projectRoot(page)), rel = relative(root, page);
   if (rel.startsWith('..')) throw new Error(`page ${page} is outside the served folder ${root}; pass --root`);
   return { root, url: rel.split(sep).map(encodeURIComponent).join('/') };
 }
 
-async function openPage({ server, chromePath, browser, url, scale, query, signal, encodes }) {
+export async function openPage({ server, chromePath, browser, url, scale, query, signal, encodes }) {
   signal?.throwIfAborted();
   const owned = !browser, chrome = browser || await launchChrome({ chromePath });
   let page;
@@ -134,7 +134,7 @@ async function openPage({ server, chromePath, browser, url, scale, query, signal
   finally { signal?.removeEventListener('abort', stop); }
 }
 
-const closePage = p => p.owned ? p.chrome.close() : p.close();
+export const closePage = p => p.owned ? p.chrome.close() : p.close();
 
 async function openPages(count, args) {
   const settled = await Promise.allSettled(Array.from({ length: count }, () => openPage(args)));
