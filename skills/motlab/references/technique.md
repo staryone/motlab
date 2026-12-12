@@ -66,3 +66,4 @@ building. The look decides which kind; with nothing in the references or the bri
 - [ ] For 2D / 2.5D cinematic scenes: depth layers anchored with haze/blur, shadows colour-tinted and grounded, light sweeps restrained (`<= 2`), tactile surface detail checked (`cinematography-2d-25d.md`)
 - [ ] For 3D scenes (three.js or Blender): lens/angle framing, grounded contact shadows, value separation, PBR roughness breakup and pan speed checked (`cinematography-3d.md`, `lookdev-lighting-pbr.md`)
 - [ ] The chosen look's own rules checked (its checklist, if it is a motlab-styles style)
+- [ ] `style.md` written, and the bar in `direction.md` §6 met or replaced there by rules just as strict
