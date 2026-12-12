@@ -246,7 +246,8 @@ When the user has no track, find free ones for them to choose from:
 - `--music --license cc0` searches Openverse for CC0 music of 30 s or more, mostly Freesound loops: no credit needed.
 
 Offer two or three, ask before downloading (a track is several MB), and let the user listen. Then take its beats with
-`beats.py` and cut it to the video's length.
+`beats.py` and cut it to the video's length. A short cut of a long track keeps the intro and the ending, so a drop in the
+middle goes: run `beats.py` with `--from` a few bars before the biggest rise it prints, then cut, and the drop stays in.
 
 For a track made to order, write a prompt for a music generator such as Suno with the exact length the video needs. The
 user generates the track and sends the file, which goes into `project.json` at a level below the effects and the voice.
