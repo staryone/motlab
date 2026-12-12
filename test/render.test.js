@@ -234,10 +234,13 @@ test('project: --only re-renders one scene and the transition touching it, reuse
     window.renderAt = () => { c.fillStyle = '${colour}'; c.fillRect(0, 0, 320, 180); };</script>`);
   mkdirSync(proj); flat('a.html', '#000'); flat('b.html', '#fff');
   writeFileSync(join(proj, 'project.json'), JSON.stringify({ fps: 30, scenes: ['a.html', { file: 'b.html', transition: { type: 'fade', duration: 0.5, ease: 'linear' } }] }));
-  await renderProject({ dir: proj, out: join(dir, 'only1.mp4'), scale: 1, ...quiet });
+  // One codec for both renders: the encoder is picked by timing, and the second render can time the encoders again
+  // (it did on macOS CI, 2026-12-12). On a slow machine that timing can pick HEVC once and H.264 the other time, and
+  // a part made with another codec is rightly not reused, so the test failed with nothing wrong in the cache.
+  await renderProject({ dir: proj, out: join(dir, 'only1.mp4'), scale: 1, codec: 'h264', ...quiet });
   flat('b.html', '#f00');
   const logs = [];
-  await renderProject({ dir: proj, out: join(dir, 'only2.mp4'), scale: 1, only: [2], log: m => logs.push(m) });
+  await renderProject({ dir: proj, out: join(dir, 'only2.mp4'), scale: 1, codec: 'h264', only: [2], log: m => logs.push(m) });
   const v = await probeVideo(join(dir, 'only2.mp4'));
   assert.equal(v.frames, 45);   // 30 + 30 frames, 15 of them shared
   const seen = logs.join('\n');
