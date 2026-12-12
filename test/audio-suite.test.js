@@ -279,10 +279,13 @@ y, log = run(two, '--music', music)
 assert abs((peak(y, 2.0) - peak(y, 7.0)) - -6) < 0.6, 'the cue does not follow the music'
 bed = dsp.read_audio(music, stereo=True)
 levels = mix.window_lufs(bed)
-heard = (y + bed)[int(1.95 * sr):int(2.2 * sr)]
-over = mix.window_lufs(heard).max() - mix.bed_level(levels, 2.0)
-assert abs(over - mix.OVER_MUSIC['tap']) < 1.0, over
-assert 'effects only' in log
+cue = y[int(1.95 * sr):int(2.2 * sr)]
+over = mix.window_lufs(cue).max() - mix.bed_level(levels, 2.0)
+assert mix.OVER_MUSIC['tap'] < 0 and abs(over - mix.OVER_MUSIC['tap']) < 1.0, over   # a tap sits under the music
+assert 'under the music' in log and 'effects only' in log
+y, log = run(two, '--music', music, '--context', 'launch')
+over = mix.window_lufs(y[int(1.95 * sr):int(2.2 * sr)]).max() - mix.bed_level(levels, 2.0)
+assert abs(over - mix.LAUNCH['tap']) < 1.0 and over > 4, over                         # and over it in a launch film
 
 sting = [{'at': 9.7, 'file': 'sting', 'role': 'sting'}]
 y, _ = run(sting)
@@ -291,6 +294,45 @@ y, log = run(two + sting, '--music', music, '--full-mix', '--lufs', '-14')
 assert abs(dsp.measure_loudness(y)['integrated_lufs'] - -14) < 0.5, log
 assert dsp.true_peak_dbtp(y) <= -0.95
 assert dsp.amp_to_db(y[int(4.0 * sr):int(4.5 * sr)]) > -40, 'the music is not in the full mix'
+print('ok')
+`, dir);
+  assert.equal(out.trim(), 'ok');
+});
+
+test('mix.py: the music goes down before a voice, stays down between its words, and leaves the voice 10 dB over it', () => {
+  const out = pyCode(`
+import json, os, subprocess, sys, numpy as np
+sys.path.insert(0, sys.argv[1])
+import audio_dsp as dsp, synth_sfx, mix
+
+tmp = os.path.join(sys.argv[2], 'ducking')
+lib = os.path.join(tmp, 'lib')
+os.makedirs(lib, exist_ok=True)
+wav, _ = synth_sfx.synthesize_recipe('tap', seed=1)
+dsp.write_wav(os.path.join(lib, 'tap.wav'), wav)
+sr = dsp.RATE
+t = np.arange(10 * sr) / sr
+pad = 0.1 * (np.sin(2 * np.pi * 220 * t) + 0.3 * np.sin(2 * np.pi * 1760 * t))
+music = os.path.join(tmp, 'music.wav')
+dsp.write_wav(music, np.column_stack([pad, pad]))
+# words of 0.4 s with 0.3 s pauses from 3 s to 6.1 s: a voice as loud as the music
+words = ((t >= 3) & (t < 6.1) & (((t - 3) % 0.7) < 0.4)).astype(float)
+v = 0.1 * np.sin(2 * np.pi * 300 * t) * words
+voice = os.path.join(tmp, 'voice.wav')
+dsp.write_wav(voice, np.column_stack([v, v]))
+cj, dst = os.path.join(tmp, 'cues.json'), os.path.join(tmp, 'out.wav')
+json.dump([{'at': 1.0, 'file': 'tap', 'role': 'tap'}], open(cj, 'w'))
+r = subprocess.run([sys.executable, mix.__file__, cj, dst, '--lib', lib, '--len', '10', '--music', music,
+                    '--voice', voice, '--full-mix'], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+lead = float(r.stdout.split('voice: ')[-1].split(' dB')[0])
+assert abs(lead - mix.VOICE_LEAD) < 1.0, r.stdout
+y = dsp.read_audio(dst, stereo=True)
+rms = lambda a, b: 20 * np.log10(np.sqrt(np.mean(y[int(a * sr):int(b * sr)] ** 2)) + 1e-12)
+before = rms(2.0, 2.5)
+assert rms(2.95, 3.0) < before - 2, 'the music is not on its way down before the first word'
+assert rms(3.45, 3.65) < before - 6, 'the music came back up in a 0.3 s pause between words'
+assert abs(rms(9.0, 9.5) - before) < 1, 'the music did not come back after the voice'
 print('ok')
 `, dir);
   assert.equal(out.trim(), 'ok');

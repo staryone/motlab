@@ -82,10 +82,16 @@ beat) or `"beat": 12` (the twelfth beat of the track). A bed can end on `"to_bar
 `mix.py` lists every field.
 
 - `role` sets both headroom and alignment cleanly by `--context` (`balanced`, `music-led`, `voice-led`, `sfx-only` or `legacy`). Instead of pushing everything near full scale, modern presets keep hero accents impactful (`hit -8..-7`, `sting -9`, `sub -12`) while seating motion/UI softly underneath (`whoosh -19..-16`, `swish -20..-19`, `pop/tap/ui -24..-20`, `click/tick/key -27..-22`, `hover -33..-30`, `ambience -33..-30`). Pass `--context legacy` for the older peak levels (`hit -4`, `whoosh -9`, `ui -14`, `ambience -24`), or override any cue with `"db"`.
-- With `--music`, the role no longer sets a fixed level: each cue lands a few dB over what the music is doing just
-  before it (`hit` +7.5, `pop` and `whoosh` +8.5, `click` +6.5, `tick` +3; medians measured for music-led launch films,
-  from earshot's launch kit). `"over": 10` changes one cue, and `"db"` still sets a fixed level. A short sound over
-  very loud music is held at -1 dBFS and printed as such.
+- With `--music`, the role no longer sets a fixed level: each cue is set against what the music is doing just before
+  it, its own loudest 50 ms that many dB from the music. With `music-led` (and `balanced`) the effects sit inside the
+  music, soft: `tap` -3, `click` -4, `whoosh` -4, `tick` -6, and only `hit` and `sting` (+3) and `sub` and `riser`
+  (+2) come out over it. `voice-led` is 3 dB softer again. `--context launch` puts them over the music as punchy
+  launch films do (`hit` +6.6, `whoosh` +7.8, `click` +5.4, `tick` 0; from medians in earshot's launch kit). In a
+  blind test on a 16 s demo ad (2026-12-13) one listener picked the `music-led` levels over the launch levels and
+  over all of them 4 dB softer; that is one ear on one ad, not a measurement of professional mixes. `"over": -6`
+  changes one cue
+  (negative is under the music), and `"db"` still sets a fixed level. A short sound over very loud music is held at
+  -1 dBFS and printed as such.
 - The anchor is the point of the sound placed on the beat: struck sounds on the moment they become audible (past any
   silence at the start of the file), a whoosh on its loudest point, a riser on its end. Without a role, `align` is
   `auto`: `start` if the sound peaks within 60 ms of becoming audible, `arrive` (first within 3 dB of the peak) if it
@@ -112,9 +118,11 @@ python3 scripts/mix.py cues.json "<video>/audio/master.wav" --lib sounds/ --even
 ```
 
 `--beats` also gives where the music starts and is read from, as in `project.json`; `--music-volume` is its `volume`.
-With `--voice <video>/audio/voice.wav` (the voice as it plays in the video, from 0 s), the music and the effects drop
-9 dB while it speaks (`--duck 6` for less), `--voice-carve` also dips 2.4 kHz, and the printout says how far the voice
-sits over the music. `--full-mix --lufs -14` masters it with a true-peak limiter at -1 dBTP.
+With `--voice <video>/audio/voice.wav` (the voice as it plays in the video, from 0 s), the voice comes first: the music
+and the effects go down until the voice stands 10 dB over the music, at least 4 and at most 18 dB (`--duck 6` sets
+it; in the same blind test 10 dB was picked over 14 dB and over the old fixed 9 dB duck). They start down 0.12 s before a word, stay down through pauses under 0.45 s so the music does not pump between
+words, and come back up over 0.6 s. `--voice-carve` also dips 2.4 kHz, and the printout says how far the voice sits
+over the music. `--full-mix --lufs -14` masters it with a true-peak limiter at -1 dBTP.
 
 To keep the music as its own entry in `project.json` instead, pass `--music` without `--full-mix`: the effects are
 still set against it. Without music, leave a sparse effects track at its role levels: normalizing three clicks to a
@@ -125,7 +133,7 @@ python3 scripts/mix.py cues.json "<video>/audio/sfx.wav" --lib sounds/ --events 
 ```
 
 It reads WAV, AIFF, MP3, FLAC, OGG, Opus and M4A. For each cue it prints how far the anchor landed from its beat
-(0 ms is right; more than a frame is a bug) and, with `--music`, how far it sits over the music.
+(0 ms is right; more than a frame is a bug) and, with `--music`, how far it sits over or under the music.
 
 Before opening the viewer, verify the audio with numerical "ears":
 

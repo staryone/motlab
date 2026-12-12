@@ -34,14 +34,20 @@ nothing left silent.
 
 ## 2. Context decides the sound plan
 
-| Context | Sonic role of SFX | Target accent density | Strict avoidances |
-|---|---|---|---|
-| **Music-led promo / launch ad** | Structural punctuation only: big scene shifts, key reveals (`stop-down -> hit`), hero UI presses, end logo sting. | `0.2 - 1.3` prominent hits per `10 s` (often 2–5 total). | Adding a whoosh to every cut; bright high-passed hiss sweeps competing with hats/melody. |
-| **Voiceover / explainer / SaaS** | Voice sits undisturbed (`1-4 kHz` clear). SFX fill pauses between clauses or sit warmly under speech (`-2..-8 dB` trim). | Sparse, gap-aligned; never strike over key brand words. | Sharp bright clicks/dings/typing overlapping consonants; loud `-4 dBFS` hits or un-carved music. |
-| **Effects-only showcase (no music)** | Carries physical pacing, momentum and texture (`ref_2` model). Wide contrast via deliberate `0.15-0.45 s` stop-downs. | `0.8 - 1.6 / s` during active action bursts, spaced by calm holds (`LRA 8-12 LU`). | Static wall-to-wall noise with no silence contrast; long muddy reverb tails blurring quick cuts. |
-| **UI / app walkthrough** | Functional tactile feedback (`tap`, `toggle`, `confirm`, `error`). One cohesive palette (`synth_sfx.py --pack`). | One cue per genuine user interaction; skip hover/micro-scroll noise. | Oversized cinematic booms/lasers; wet concert hall reverb; identical repeated samples (*machine-gunning*). |
-| **3D / physical scene (Blender / Three.js)** | Material-faithful foley scaled to object mass (`pitch ~ 1/sqrt(len)`), camera distance (`dist -> LP + room`) and pan. | Matches visible contact and hero camera sweeps. | Plastic UI bloops on heavy stone/metal; louder hits that only raise gain without brightening impact transient. |
-| **Talking-head / documentary footage** | Invisible continuity: room tone fill across cuts (`cut_pauses.py`), gentle `15-30 ms` fades, ultra-quiet lower-third ticks. | Minimal (`<= 2` subtle UI graphics cues per segment). | Artificial swooshes on face jump-cuts; dropping room tone to digital zero during pauses. |
+No one way of mixing fits every video. Read the kind of video from the brief, pick its row, pass its `--context` to
+`mix.py`, and write the choice in `<video>/style.md` (`direction.md` §5), so every round of notes mixes the same
+way. Say in a line which you chose; the user may want another. When the brief mixes two kinds (a promo with a
+voiceover), the voice wins: `voice-led`.
+
+| Kind of video | `mix.py --context` | Sonic role of SFX | Target accent density | Strict avoidances |
+|---|---|---|---|---|
+| **Promo or ad led by music** | `music-led` | Soft, inside the music: they add texture and never lead. Only the payoff's hit or sting and the end logo come out over it. | `0.2 - 1.3` prominent hits per `10 s` (often 2 to 5 in all). | Adding a whoosh to every cut; bright high-passed hiss sweeps competing with hats/melody. |
+| **Hype launch film or trailer** (only when the brief asks for punch) | `launch` | Structural punctuation over the music: big scene shifts, key reveals (`stop-down -> hit`), hero UI presses, end logo sting. | Same budget: punch comes from level, not from more cues. | Punchy levels on a calm brand film; a hit on every cut. |
+| **Voiceover / explainer / SaaS / tutorial** | `voice-led` | Voice sits undisturbed (`1-4 kHz` clear); the music and effects go down under it. SFX fill pauses between clauses or sit warmly under speech. | Sparse, gap-aligned; never strike over key brand words. | Sharp bright clicks/dings/typing overlapping consonants; loud hits or un-carved music. |
+| **Effects-only showcase (no music)** | `sfx-only` | Carries physical pacing, momentum and texture. Wide contrast via deliberate `0.15-0.45 s` stop-downs. | `0.8 - 1.6 / s` during active action bursts, spaced by calm holds (`LRA 8-12 LU`). | Static wall-to-wall noise with no silence contrast; long muddy reverb tails blurring quick cuts. |
+| **UI / app walkthrough** | `music-led` with music, `sfx-only` without | Functional tactile feedback (`tap`, `toggle`, `confirm`, `error`). One cohesive palette (`synth_sfx.py --pack`). | One cue per genuine user interaction; skip hover/micro-scroll noise. | Oversized cinematic booms/lasers; wet concert hall reverb; identical repeated samples (*machine-gunning*). |
+| **3D / physical scene (Blender / Three.js)** | `sfx-only`, or `music-led` under music | Material-faithful foley scaled to object mass (`pitch ~ 1/sqrt(len)`), camera distance (`dist -> LP + room`) and pan. | Matches visible contact and hero camera sweeps. | Plastic UI bloops on heavy stone/metal; louder hits that only raise gain without brightening impact transient. |
+| **Talking-head / documentary footage** | `voice-led` | Invisible continuity: room tone fill across cuts (`cut_pauses.py`), gentle `15-30 ms` fades, ultra-quiet lower-third ticks. | Minimal (`<= 2` subtle UI graphics cues per segment). | Artificial swooshes on face jump-cuts; dropping room tone to digital zero during pauses. |
 
 ---
 
@@ -79,9 +85,11 @@ principles: **pro effects are short, dry, band-limited, near-mono and materially
 ## 4. Loudness hierarchy & frequency space
 
 Never balance sound effects by hitting `-4` or `-9 dBFS` full-scale peaks across everything. With music, set them
-against the music at that moment: `mix.py --music` puts each cue's loudest 50 ms a few dB over the music in the second
-before it (`+3` for ticks to `+9` for swishes, medians measured for music-led launch films). The levels below are for
-planning and for films without music:
+against the music at that moment: `mix.py --music` sets each cue's loudest 50 ms against the music in the second before
+it. In a film led by music or a voice, the effects sit inside the music, soft, and do not lead: taps, clicks, ticks
+and whooshes 3 to 6 dB under it, and only the payoff's hit or sting a few dB over (`--context music-led`, softer
+again with `voice-led`). Over the music is for punchy launch films, and only when the brief asks for that
+(`--context launch`). The levels below are for planning and for films without music:
 
 | Layer / Role | Target level in full mix | Role relative to mix / bed | Frequency & processing rules |
 |---|---|---|---|
@@ -90,7 +98,7 @@ planning and for films without music:
 | **Hero Impact / Stop-Down Hit** | Peak at `-6..-10 dBFS` *(rare: 1–3 per video)*. | `+6` to `+12 dB` briefly over music (`t20 ~ 60 ms`), or at body level in a stop-down. | 4-layer stack (`crack + modal/punch body + clean sub + short room`); add 2nd/3rd sub harmonics (`-14 dB`) so laptops/phones hear the weight (`>= 400 Hz`). |
 | **Motion Whoosh / Riser** | `-18` to `-14 dBFS` peak (warm low focus). | `+3` to `+8 dB` gently over music bed; swells down smoothly before any landing hit (`~80 ms` clear). | Carve `1-4 kHz` if speech is active; roll off sub mud `< 150 Hz` on risers. |
 | **UI (`click`, `tick`, `pop`, `tap`)** | `-20` to `-28 dBFS` peak; `hover` `6-10 dB` softer still. | `-10` to `-16 dB` under music peaks; lowered another `2-6 dB` under voiceover. | High-pass `< 120-200 Hz` (`typing < 2 kHz`) so low end never turns muddy; trim dead silence before frame 0 (`Kaaresoja 2016`). |
-| **Music Bed** | `-17..-20 LUFS` standalone; **`-22..-28 LUFS` under voice**. | Carries the edit groove; duck `-6..-9 dB` + gently dip `2-4 kHz` (`-3 dB`) during active VO. | Single continuous track (or bar-edited seamlessly); end at body level or with a clean `0.3-2.5 s` button/chord ring-out. |
+| **Music Bed** | `-17..-20 LUFS` standalone; **`-22..-28 LUFS` under voice**. | Carries the edit groove; under active VO it goes down until the voice stands about `10 dB` over it, from just before the first word and held through short pauses so it never pumps (`mix.py --voice`), with a gentle `2-4 kHz` dip (`--voice-carve`). | Single continuous track (or bar-edited seamlessly); end at body level or with a clean `0.3-2.5 s` button/chord ring-out. |
 | **Ambience / Room Tone** | **`-28` to `-38 LUFS`**. | Felt only when absent; `8-16 dB` under dialogue/foreground. | High-pass `< 100-120 Hz` to keep sub-bass strictly clear for kick/impacts. |
 
 Do not normalize a sparse effects stem to a loudness target: a few clicks would be pushed 20 dB up to reach it.
