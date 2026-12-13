@@ -4,7 +4,7 @@ How motlab grows from a render engine into a whole video workflow for agents: sc
 
 ## Where we are
 
-The latest release is [v1.0.0](https://github.com/staryone/motlab/releases/tag/v1.0.0): the engine, the viewer and three skills (motlab, motlab-assets and motlab-styles), on npm as `@motlab/cli`, with what every 1.x release keeps working written down in [docs/stability.md](docs/stability.md). What changed is in the [release notes](https://github.com/staryone/motlab/releases/tag/v1.0.0) and the [changelog](CHANGELOG.md), and the queue below is what comes next.
+The latest release is [v1.1.0](https://github.com/staryone/motlab/releases/tag/v1.1.0): the engine, the viewer and three skills (motlab, motlab-assets and motlab-styles), on npm as `@motlab/cli`, with what every 1.x release keeps working written down in [docs/stability.md](docs/stability.md). What changed is in the [release notes](https://github.com/staryone/motlab/releases/tag/v1.1.0) and the [changelog](CHANGELOG.md), and the queue below is what comes next.
 
 ## What's next
 
@@ -28,3 +28,4 @@ Every version below links to its notes on [GitHub](https://github.com/staryone/m
 | [v0.4.0](https://github.com/staryone/motlab/releases/tag/v0.4.0) | The viewer on your own domain behind a password, scenes rendered several at a time, `--only`, scenes that reload when saved, the pencil, layer and `.glsl` transitions, and one recording split into scenes with captions. |
 | [v0.4.1](https://github.com/staryone/motlab/releases/tag/v0.4.1) | `motlab --version`, the skills through `npx skills add`, and fixes across the viewer, cut lists and setup. |
 | [v1.0.0](https://github.com/staryone/motlab/releases/tag/v1.0.0) | A written promise of what 1.x keeps working, animation on real footage (tracks, mattes and a solved 3D camera), a camera, depth layers and sprites for scene pages, overlays, video with alpha, scenes timed to music, a history of each project, dark mode, the motlab-styles skill and `motlab new`. |
+| [v1.1.0](https://github.com/staryone/motlab/releases/tag/v1.1.0) | Sound planned, placed and checked by the agent (effects and music made in code, free sounds found and checked, a mix that sits under the music and the voice, `motlab audio-check`), `motlab check` for how scenes move, one bar for every video, 4,973 styles that combine, and faster renders after a fix. |
