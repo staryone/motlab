@@ -2,6 +2,12 @@
 
 Changes are listed by release, newest first. The sections dated before 0.1.0 record what was built on the way to the first release.
 
+## Unreleased
+
+### Fixed
+
+- `cut_pauses.py` stopped with a `TypeError` on Windows when the recording had a letter such as `Í` or `の` in its name or folder, because the system code page cannot decode ffmpeg's output. It is now read as UTF-8.
+
 ## 1.1.0 (2026-12-13)
 
 Sound and direction. The agent now plans, places and checks a video's sound: effects and an underscore made in code, free music and sounds found and checked before they go in (`motlab sfx`), effects that sit inside the music, a voice that leads without pumping, a master at -14 LUFS, and `motlab audio-check` before it ships. `motlab check` measures how every scene moves, the skills hold every video to one written bar with or without a style, motlab-styles grows from three styles to 4,973 that combine, and a render after a fix is faster. Nothing listed in [docs/stability.md](docs/stability.md) changed. One skill script did: `beats.py --downbeat K` for a track that starts right on beat 1 now needs K + 1 (under *Fixed*).
