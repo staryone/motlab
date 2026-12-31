@@ -85,10 +85,13 @@ vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), progress
   const dir = mkdtempSync(join(tmpdir(), 'motlab-glsl-'));
   try {
     mkdirSync(join(dir, 't')); writeFileSync(join(dir, 't', 'mine.glsl'), 'vec4 transition(vec2 uv) { return getToColor(uv); }');
+    writeFileSync(join(dir, 'a.html'), ''); writeFileSync(join(dir, 'b.html'), '');
     const p = { fps: 30, scenes: ['a.html', { file: 'b.html', transition: { type: 't/mine.glsl', duration: 0.5 } }] };
     assert.equal(projectScenes(p, dir)[1].transition.type, 't/mine.glsl');
     p.scenes[1].transition.type = 't/gone.glsl';
     assert.throws(() => projectScenes(p, dir), /scene 2 .*t\/gone\.glsl does not exist/);
+    p.scenes[0] = 'gone.html';
+    assert.throws(() => projectScenes(p, dir), /scene 1 \(gone\.html\) does not exist/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

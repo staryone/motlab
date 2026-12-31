@@ -31,6 +31,7 @@ export function projectScenes(p, root) {
   return p.scenes.map((s, i) => {
     const scene = typeof s === 'string' ? { file: s } : { ...s };
     if (!scene.file) throw new Error(`scene ${i + 1} has no "file"`);
+    if (root && !existsSync(join(root, scene.file))) throw new Error(`scene ${i + 1} (${scene.file}) does not exist`);
     const tr = scene.transition;
     if (tr && i === 0) throw new Error(`scene 1 (${scene.file}) has a transition, but there is no scene before it`);
     if (tr) {
