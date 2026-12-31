@@ -40,6 +40,14 @@ test('cut pauses: audio-only input and an explicit end still work', () => {
   assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')).segments, [{ from: 0, to: 2 }]);
 });
 
+test('cut pauses: a recording and a cut list with Í or kana in their names', () => {
+  // ffmpeg prints the name as UTF-8, and Í and の have bytes the Windows code page cannot decode.
+  const src = join(dir, 'MÍA の.wav'), out = join(dir, 'cortes の.json');
+  run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', src]);
+  run(python, [script, src, out]);
+  assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')).segments, [{ from: 0, to: 4 }]);
+});
+
 test('cut pauses: shorter audio still limits the take', () => {
   const src = join(dir, 'short-audio.mp4'), out = join(dir, 'short-audio.json');
   run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=25:d=4',

@@ -27,7 +27,7 @@ def duration(path):   # the shorter of picture and sound, never subtitles or dat
 
 def pauses(path, noise, min_pause):
     err = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-map', '0:a:0', '-af', f'highpass=f=80,silencedetect=noise={noise}dB:d={min_pause}',
-                          '-f', 'null', '-'], capture_output=True, text=True).stderr
+                          '-f', 'null', '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
     if 'silence' not in err and 'Stream #0' not in err: sys.exit(f'ffmpeg could not read the sound of {path}')
     starts = [float(x) for x in re.findall(r'silence_start: (-?[\d.]+)', err)]
     ends = [float(x) for x in re.findall(r'silence_end: ([\d.]+)', err)]
@@ -43,6 +43,7 @@ def filter_file_option():
 def main():
     if len(sys.argv) < 3 or sys.argv[1].startswith('-'): sys.exit(__doc__ or open(__file__, encoding='utf-8').read().split('\nimport')[0])
     src, out = sys.argv[1], sys.argv[2]
+    sys.stdout.reconfigure(errors='replace')   # a pipe on Windows cannot print every path
     total = duration(src)
     start, end = opt('--start', 0.0), min(opt('--end', total), total)
     tail, lead, D = opt('--keep-tail', 0.12), opt('--keep-lead', 0.08), opt('--dissolve', 0.0)
